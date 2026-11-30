@@ -63,12 +63,15 @@ final class TopicsEntityEventSubscriber implements EventSubscriberInterface {
       return;
     }
 
-    // Clear child node caches when a topic with a thin banner image is
-    // published, as children inherit the banner.
+    if (!$entity->isPublished() || $entity->get('field_banner_image_thin')->isEmpty()) {
+      return;
+    }
+
     $original = $entity->original ?? NULL;
-    if (!$entity->get('field_banner_image_thin')->isEmpty() && $entity->isPublished()
-      && (!$original || !$original->isPublished())
-    ) {
+    // Clear cache for all topic child contents if the thin banner has changed and the entity is published.
+    $banner_changed = !$original || $original->get('field_banner_image_thin')->target_id !== $entity->get('field_banner_image_thin')->target_id;
+
+    if ($banner_changed || !$original->isPublished()) {
       $children = $this->topicManager->getTopicChildren($entity, FALSE);
       $cache_tags = array_map(static fn ($nid): string => 'node:' . $nid, array_keys($children));
       Cache::invalidateTags($cache_tags);
