@@ -6,6 +6,7 @@
  */
 
 use Drupal\Component\Serialization\Json;
+use Drupal\Core\Cache\Cache;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
 use Drupal\dept_topics\UiMessages;
@@ -337,5 +338,35 @@ function dept_topics_form_alter(&$form, FormStateInterface $form_state, $form_id
 
       $form['actions']['submit']['#disabled'] = TRUE;
     }
+  }
+}
+
+/**
+ * Implements hook_form_FORM_ID_alter().
+ */
+function dept_topics_form_moderation_sidebar_quick_transition_form_alter(array &$form, FormStateInterface $form_state) {
+  $operation = $form_state->getUserInput();
+
+  if (!array_key_exists('op', $operation) || $operation['op'] !== 'Quick Publish') {
+    return;
+  }
+
+  $entity = $form_state->get('entity');
+  if (!$entity instanceof NodeInterface) {
+    return;
+  }
+
+  if (!$entity->isPublished() || $entity->get('field_banner_image_thin')->isEmpty()) {
+    return;
+  }
+
+  $original = $entity->original ?? NULL;
+  // Clear cache for all topic child contents if the thin banner has changed and the entity is published.
+  $banner_changed = !$original || $original->get('field_banner_image_thin')->target_id !== $entity->get('field_banner_image_thin')->target_id;
+
+  if ($banner_changed || !$original->isPublished()) {
+    $children = \Drupal::service('topic.manager')->getTopicChildren($entity, FALSE);
+    $cache_tags = array_map(static fn ($nid): string => 'node:' . $nid, array_keys($children));
+    Cache::invalidateTags($cache_tags);
   }
 }

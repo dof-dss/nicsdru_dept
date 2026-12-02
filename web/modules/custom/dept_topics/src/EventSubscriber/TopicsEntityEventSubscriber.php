@@ -13,6 +13,8 @@ use Drupal\dept_topics\TopicManager;
 use Drupal\dept_topics\UiMessages;
 use Drupal\entity_events\EntityEventType;
 use Drupal\entity_events\Event\EntityEvent;
+use Drupal\node\NodeInterface;
+use Drupal\scheduled_transitions\Entity\ScheduledTransitionInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 /**
@@ -63,16 +65,46 @@ final class TopicsEntityEventSubscriber implements EventSubscriberInterface {
       return;
     }
 
-    // Clear child node caches when a topic with a thin banner image is
-    // published, as children inherit the banner.
-    $original = $entity->original ?? NULL;
-    if (!$entity->get('field_banner_image_thin')->isEmpty() && $entity->isPublished()
-      && (!$original || !$original->isPublished())
-    ) {
-      $children = $this->topicManager->getTopicChildren($entity, FALSE);
-      $cache_tags = array_map(static fn ($nid): string => 'node:' . $nid, array_keys($children));
-      Cache::invalidateTags($cache_tags);
+    if (!$entity->isPublished() || $entity->get('field_banner_image_thin')->isEmpty()) {
+      return;
     }
+
+    $original = $entity->original ?? NULL;
+    // Clear cache for all topic child contents if the thin banner has changed and the entity is published.
+    $banner_changed = !$original || $original->get('field_banner_image_thin')->target_id !== $entity->get('field_banner_image_thin')->target_id;
+
+    if ($banner_changed || !$original->isPublished()) {
+      $this->invalidateChildCaches($entity);
+    }
+  }
+
+  /**
+   * Scheduled transition update event handler.
+   *
+   */
+  public function onScheduledTransitionUpdate(EntityEvent $event): void {
+    $transition = $event->getEntity();
+
+    if (!$transition instanceof ScheduledTransitionInterface) {
+      return;
+    }
+
+    if (!$transition->isProcessed() || $transition->getState() !== 'published') {
+      return;
+    }
+
+    $entity = $transition->getEntity();
+    if (!$entity instanceof NodeInterface || !$this->isTopic($entity)) {
+      return;
+    }
+
+    // Load the current default revision to reflect the transition.
+    $topic = $this->entityTypeManager->getStorage('node')->loadUnchanged($entity->id());
+    if (!$topic instanceof NodeInterface || !$topic->isPublished() || $topic->get('field_banner_image_thin')->isEmpty()) {
+      return;
+    }
+
+    $this->invalidateChildCaches($topic);
   }
 
   /**
@@ -105,9 +137,25 @@ final class TopicsEntityEventSubscriber implements EventSubscriberInterface {
   public static function getSubscribedEvents(): array {
     return [
       EntityEventType::INSERT => ['onEntityInsertOrUpdate'],
-      EntityEventType::UPDATE => [['onEntityInsertOrUpdate'], ['onEntityUpdate']],
+      EntityEventType::UPDATE => [
+        ['onEntityInsertOrUpdate'],
+        ['onEntityUpdate'],
+        ['onScheduledTransitionUpdate'],
+      ],
       EntityEventType::DELETE => ['onEntityDelete', 100],
     ];
+  }
+
+  /**
+   * Invalidate the cache for all child content of a topic.
+   *
+   * @param \Drupal\node\NodeInterface $topic
+   *   The topic or subtopic node.
+   */
+  protected function invalidateChildCaches(NodeInterface $topic): void {
+    $children = $this->topicManager->getTopicChildren($topic, FALSE);
+    $cache_tags = array_map(static fn ($nid): string => 'node:' . $nid, array_keys($children));
+    Cache::invalidateTags($cache_tags);
   }
 
   /**
