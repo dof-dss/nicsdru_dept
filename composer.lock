@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "5ee2d9e221714d97ca17894daa63d166",
+    "content-hash": "755b05070be99c3291273a43cab7fb41",
     "packages": [
         {
             "name": "asm89/stack-cors",
@@ -1293,16 +1293,16 @@
         },
         {
             "name": "dof-dss/nicsdru_origins_modules",
-            "version": "11.1.1",
+            "version": "dev-11.x-dev",
             "source": {
                 "type": "git",
                 "url": "git@github.com:dof-dss/nicsdru_origins_modules.git",
-                "reference": "65a03c8142076d7f4a6c6b8c4f81ad038cdd8a46"
+                "reference": "af60536e9fd8ab59563a3b54b4df726d6e4dddef"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/dof-dss/nicsdru_origins_modules/zipball/65a03c8142076d7f4a6c6b8c4f81ad038cdd8a46",
-                "reference": "65a03c8142076d7f4a6c6b8c4f81ad038cdd8a46",
+                "url": "https://api.github.com/repos/dof-dss/nicsdru_origins_modules/zipball/af60536e9fd8ab59563a3b54b4df726d6e4dddef",
+                "reference": "af60536e9fd8ab59563a3b54b4df726d6e4dddef",
                 "shasum": ""
             },
             "require": {
@@ -1318,20 +1318,20 @@
                 "MIT"
             ],
             "description": "Generic modules for DOF-DSS Drupal sites",
-            "time": "2026-10-08T12:59:21+00:00"
+            "time": "2026-12-03T10:58:52+00:00"
         },
         {
             "name": "dof-dss/nicsdru_origins_theme",
-            "version": "11.1.2",
+            "version": "dev-11.x-dev",
             "source": {
                 "type": "git",
                 "url": "https://github.com/dof-dss/nicsdru_origins_theme.git",
-                "reference": "04785f0707203164a9eebddc9214772778991085"
+                "reference": "8ce9dab9281b37b233193354cb443e576dc5416d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/dof-dss/nicsdru_origins_theme/zipball/04785f0707203164a9eebddc9214772778991085",
-                "reference": "04785f0707203164a9eebddc9214772778991085",
+                "url": "https://api.github.com/repos/dof-dss/nicsdru_origins_theme/zipball/8ce9dab9281b37b233193354cb443e576dc5416d",
+                "reference": "8ce9dab9281b37b233193354cb443e576dc5416d",
                 "shasum": ""
             },
             "require": {
@@ -1357,9 +1357,9 @@
                 "theme"
             ],
             "support": {
-                "source": "https://github.com/dof-dss/nicsdru_origins_theme/tree/11.1.2"
+                "source": "https://github.com/dof-dss/nicsdru_origins_theme/tree/11.x-dev"
             },
-            "time": "2026-10-07T10:14:22+00:00"
+            "time": "2026-12-03T16:08:26+00:00"
         },
         {
             "name": "drupal/a11y_form_helpers",
@@ -22586,6 +22586,8 @@
     "aliases": [],
     "minimum-stability": "dev",
     "stability-flags": {
+        "dof-dss/nicsdru_origins_modules": 20,
+        "dof-dss/nicsdru_origins_theme": 20,
         "drupal/block_field": 5,
         "drupal/ckeditor5_allowed_html": 20,
         "drupal/config_readonly": 10,
@@ -22605,5 +22607,5 @@
         "ext-pdo": "*"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.6.0"
 }
