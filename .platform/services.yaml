@@ -29,7 +29,7 @@ solr_9_6:
       solr:
         core: default
 
-redis:
-  type: "redis:8.0"
+redis_8_8:
+  type: "redis:8.8"
   configuration:
     maxmemory_policy: allkeys-lfu

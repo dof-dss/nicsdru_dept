@@ -46,7 +46,7 @@ runtime:
 # side is in the form `:`.
 relationships:
   solr: 'solr_9_6:solr'
-  redis: "redis:redis"
+  redis: "redis_8_8:redis"
   #  For MariaDB, the endpoint does not change whether you used the mysql or mariadb service type.
   database: 'db:dept'
 
