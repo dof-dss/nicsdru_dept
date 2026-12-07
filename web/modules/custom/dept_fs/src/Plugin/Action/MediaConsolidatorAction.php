@@ -26,7 +26,7 @@ class MediaConsolidatorAction extends ActionBase implements ContainerFactoryPlug
     array $configuration,
     string $plugin_id,
     mixed $plugin_definition,
-    protected readonly PrivateTempStoreFactory $tempStoreFactory,
+    protected PrivateTempStoreFactory $tempStoreFactory,
     protected $messenger,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);

@@ -22,11 +22,11 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 class MediaConsolidatorConfirmForm extends ConfirmFormBase {
 
   public function __construct(
-    protected readonly PrivateTempStoreFactory $tempStore,
-    protected readonly EntityTypeManagerInterface $entityTypeManager,
-    protected readonly AccountProxyInterface $currentUser,
-    protected readonly Connection $database,
-    protected readonly EntityUsageInterface $entityUsage,
+    protected PrivateTempStoreFactory $tempStore,
+    protected EntityTypeManagerInterface $entityTypeManager,
+    protected AccountProxyInterface $currentUser,
+    protected Connection $database,
+    protected EntityUsageInterface $entityUsage,
   ) {
 
   }
