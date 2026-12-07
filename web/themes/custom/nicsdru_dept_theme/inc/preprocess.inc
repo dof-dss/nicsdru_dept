@@ -7,11 +7,12 @@
 
 use Drupal\Component\Utility\Html;
 use Drupal\Core\Datetime\DrupalDateTime;
-use Drupal\Core\Link;
+use Drupal\Core\Render\Element;
 use Drupal\Core\Render\Markup;
 use Drupal\Core\Template\Attribute;
 use Drupal\Core\Url;
 use Drupal\dept_core\Department;
+use Drupal\media\IFrameMarkup;
 use Drupal\media\MediaInterface;
 use Drupal\nicsdru_dept_theme\Helpers;
 use Drupal\nicsdru_dept_theme\LayoutClasses;
@@ -510,12 +511,12 @@ function nicsdru_dept_theme_preprocess_page_title(&$variables) {
     // Preprocess search page title.
     case "view.search.search_page":
       // Modify title if a search query is present.
-      $query = $request->get('query');
+      $query = $request->request->get('query');
       if (!empty($query)) {
         $variables['title'] = t('Search results');
       }
       // Add a subtitle to indicate the current page selected from the pager.
-      $page = $request->get('page');
+      $page = $request->request->get('page');
       if (!empty($page) && $page > 0) {
         $page = ++$page;
         $variables['title_subtitle'] = t('page :page', [':page' => $page]);
@@ -525,7 +526,7 @@ function nicsdru_dept_theme_preprocess_page_title(&$variables) {
     // Preprocess news listing page title.
     case "dept_news.news_listing":
       // Add a subtitle to indicate the current page selected from the pager.
-      $page = $request->get('page');
+      $page = $request->request->get('page');
       if (!empty($page) && $page > 0) {
         $page = ++$page;
         $variables['title_subtitle'] = t('page :page', [':page' => $page]);
@@ -737,6 +738,71 @@ function nicsdru_dept_theme_preprocess_region(&$variables) {
       if ($node->getType() == 'topic' || $node->getType() == 'subtopic') {
         $variables['topic_title'] = $node->get('title')->view();
       }
+    }
+  }
+}
+
+/**
+ * Implements hook_preprocess_media_oembed_iframe().
+ */
+function nicsdru_dept_theme_preprocess_media_oembed_iframe(array &$variables): void {
+
+  // Enable the YouTube JS API for oEmbed media if the
+  // Google Tag module is enabled and a GTM ID is present.
+  $provider = $variables['resource']->getProvider();
+
+  if (!$provider || strcasecmp($provider->getName(), 'YouTube') !== 0) {
+    return;
+  }
+
+  if (!\Drupal::moduleHandler()->moduleExists('google_tag')) {
+    return;
+  }
+
+  /** @var \Drupal\google_tag\Entity\TagContainer|null $tag_container */
+  $tag_container = \Drupal::service('google_tag.tag_container_resolver')->resolve();
+
+  if ($tag_container === NULL || ($gtm_id = $tag_container->getGtmId()) === '') {
+    return;
+  }
+
+  $media = (string) $variables['media'];
+
+  // YouTube's oEmbed response normally includes feature=oembed. So
+  // tack on enablejsapi=1 if it's not already present.
+  if (stripos($media, 'enablejsapi=') === FALSE) {
+
+    $media = str_ireplace(
+      'feature=oembed',
+      'feature=oembed&amp;enablejsapi=1',
+      $media,
+    );
+
+    $variables['media'] = IFrameMarkup::create($media);
+  }
+
+  $variables['gtm_id'] = $gtm_id;
+}
+
+/**
+ * Implements hook_preprocess_media().
+ */
+function nicsdru_dept_theme_preprocess_media(array &$variables): void {
+  /** @var \Drupal\media\MediaInterface $media */
+  $media = $variables['media'];
+
+  if ($media->isPublished()) {
+    return;
+  }
+
+  // Add 'unpublished' class to child media elements of unpublished media.
+  foreach (Element::children($variables['content']) as $field_id) {
+    if (($variables['content'][$field_id]['#field_type'] ?? NULL) !== 'image') {
+      continue;
+    }
+
+    foreach (Element::children($variables['content'][$field_id]) as $delta) {
+      $variables['content'][$field_id][$delta]['#item_attributes']['class'][] = 'media-unpublished';
     }
   }
 }

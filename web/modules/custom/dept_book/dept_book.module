@@ -5,9 +5,9 @@
  * Book admendments for Departmental sites.
  */
 
-use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Access\AccessResult;
 use Drupal\Core\Cache\Cache;
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Entity\Display\EntityViewDisplayInterface;
 use Drupal\Core\Entity\EntityFormInterface;
 use Drupal\Core\Entity\EntityInterface;
@@ -64,6 +64,11 @@ function dept_book_form_node_form_alter(array &$form, FormStateInterface $form_s
   }
 
   $form['#validate'][] = 'dept_book_validate_parent_page_archive';
+
+  // Only allow the creation of new books using the article content type.
+  if ($node->bundle() != 'article') {
+    unset($form['book']["bid"]["#options"][$node->isNew() ? 'new' : $node->id()]);
+  }
 }
 
 /**
@@ -128,7 +133,7 @@ function dept_book_get_form_node(FormStateInterface $form_state): ?NodeInterface
 /**
  * Implements hook_entity_operation_alter().
  */
-function dept_book_entity_operation_alter(array &$operations, EntityInterface $entity) {
+function dept_book_entity_operation_alter(array &$operations, EntityInterface $entity, CacheableMetadata $cacheability) {
   if (!$entity instanceof NodeInterface || !\Drupal::service('dept_book.parent_page_protection')->isProtected($entity, \Drupal::currentUser())) {
     return;
   }
@@ -248,51 +253,23 @@ function dept_book_node_update(EntityInterface $entity) {
  * Implements hook_form_alter().
  */
 function dept_book_form_alter(&$form, FormStateInterface $form_state, $form_id) {
+  // Remove the create new book option for all nodes except articles.
+  if (str_ends_with($form_id, 'book_outline_form')) {
+    $node = dept_book_get_form_node($form_state);
+
+    if ($node instanceof NodeInterface && $node->bundle() !== 'article') {
+      // Ensure we only remove the option if this content isn't part of a book.
+      if (($node->book['original_bid'] ?? 0) != $node->id()) {
+        unset($form['book']['bid']['#options'][$node->id()]);
+      }
+    }
+  }
+
   // Interject in the book outline form. Purge cache items
   // from affected book ids and associated node id cache entries.
   if (preg_match('/book_(outline|remove)/', $form_id)) {
-
-    if (NestedArray::keyExists($form, ['actions', 'submit', '#submit'])) {
-      array_unshift($form['actions']['submit']['#submit'], 'dept_book_process_topics');
-    }
-
-    $form['#submit'][] = 'dept_book_process_topics';
-
     if (!str_contains($form_id, 'ajax')) {
       $form['#submit'][] = 'dept_book_structure_change_cache_clear';
-    }
-  }
-}
-
-/**
- * Callback to process topics for book content.
- *
- * Entities will also be processed from the dept_topics module.
- *
- * @see \Drupal\dept_topics\TopicManager.php
- * @see \Drupal\dept_topics\dept_topics.module
- */
-function dept_book_process_topics(array $form, FormStateInterface $form_state) {
-  $values = $form_state->getValues();
-
-  // Add the entity back into the child content field for each topic for
-  // that entity's site topics values.
-  if ($form['#form_id'] === 'book_remove_form') {
-    $entity = \Drupal::routeMatch()->getParameter('node');
-    if ($entity->hasField('field_site_topics')) {
-      $topic_manager = \Drupal::service('topic.manager');
-      $topic_manager->updateChildDisplayOnTopics($entity);
-    }
-  }
-
-  // If the entity is not the parent item of the book, remove it from the child
-  // content field for each topic in the entity's site topics values.
-  // TL:DR; Hide child pages from topic/subtopic pages.
-  if ($values['book']['nid'] !== $values['book']['bid']) {
-    $entity = dept_book_get_form_node($form_state);
-    if ($entity instanceof NodeInterface && $entity->hasField('field_site_topics')) {
-      $topic_manager = \Drupal::service('topic.manager');
-      $topic_manager->removeChildDisplayFromTopics($entity);
     }
   }
 }

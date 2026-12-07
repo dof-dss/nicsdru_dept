@@ -8,18 +8,21 @@
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Url;
+use Drupal\domain\DomainInterface;
 
 /**
  * Implements hook_user_logout().
  */
 function dept_user_user_logout(AccountInterface $account) {
-  // Remove all sessions for the user.
-  // Fixes the issue of users remaining logged in on
-  // multiple departmental sites.
-  \Drupal::database()
-    ->delete('sessions')
-    ->condition('uid', $account->id())
-    ->execute();
+  // Remove all sessions for the users that are not QA test accounts.
+  // Fixes the issue of users remaining logged in on multiple departmental sites.
+  // See DEPT-703 & DEPT-1310.
+  if (!in_array('qa', $account->getRoles())) {
+    \Drupal::database()
+      ->delete('sessions')
+      ->condition('uid', $account->id())
+      ->execute();
+  }
 }
 
 /**
@@ -56,5 +59,18 @@ function dept_user_form_alter(&$form, FormStateInterface $form_state, $form_id) 
       ],
       '#value' => t('Forgotten your password?'),
     ];
+  }
+}
+
+/**
+ * Implements hook_domain_source_alter().
+ */
+function dept_user_domain_source_alter(?DomainInterface &$source, &$path, array $options): void {
+  // Fix issue with users redirected to Finance domain regardless of the
+  // department they login to.
+  if (array_key_exists('entity_type', $options) && $options['entity_type'] === 'user') {
+    $dept_manager = \Drupal::service('department.manager');
+    $current_dept = $dept_manager->getCurrentDepartment();
+    $source = $current_dept->domain();
   }
 }
