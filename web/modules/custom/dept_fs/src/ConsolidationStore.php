@@ -10,6 +10,18 @@ use Drupal\media\MediaInterface;
  */
 readonly class ConsolidationStore {
 
+  /**
+   * Constructs a ConsolidationStore.
+   *
+   * @param \Drupal\Core\Entity\ContentEntityInterface $mediaHost
+   *   The entity hosting the media.
+   * @param array<string, mixed> $usageData
+   *   The Entity Usage record for the host.
+   * @param \Drupal\media\MediaInterface $currentMedia
+   *   The duplicate media being replaced.
+   * @param \Drupal\media\MediaInterface $replacementMedia
+   *   The media to use in place of the duplicate.
+   */
   public function __construct(
     public ContentEntityInterface $mediaHost,
     public array $usageData,

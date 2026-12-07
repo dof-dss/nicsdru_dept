@@ -6,14 +6,20 @@
  */
 
 use Drupal\Core\Database\Query\AlterableInterface;
+use Drupal\Core\Database\Query\SelectInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Render\Element;
+use Drupal\views\Plugin\views\query\QueryPluginBase;
+use Drupal\views\Plugin\views\query\Sql;
 use Drupal\views\ViewExecutable;
 
 /**
  * Implements hook_views_data_alter().
+ *
+ * @param array<string, mixed> $data
+ *   The Views data.
  */
-function dept_fs_views_data_alter(array &$data) {
+function dept_fs_views_data_alter(array &$data): void {
   if (isset($data['media_field_data'])) {
 
     // Provide Views with visability onto the duplciates_checksum column.
@@ -44,7 +50,7 @@ function dept_fs_views_data_alter(array &$data) {
 /**
  * Implements hook_views_pre_render().
  */
-function dept_fs_views_pre_render(ViewExecutable $view) {
+function dept_fs_views_pre_render(ViewExecutable $view): void {
   if ($view->id() === 'media_duplicates') {
     $view->element['#attached']['library'][] = 'dept_fs/media-duplicates';
   }
@@ -52,8 +58,11 @@ function dept_fs_views_pre_render(ViewExecutable $view) {
 
 /**
  * Implements hook_media_duplicates_checksum_info_alter().
+ *
+ * @param array<string, mixed> $providers
+ *   The checksum plugin definitions.
  */
-function dept_fs_media_duplicates_checksum_info_alter(array &$providers) {
+function dept_fs_media_duplicates_checksum_info_alter(array &$providers): void {
   // Remove the default file processor as we replace it with our GoFileProcessor.
   unset($providers['file']);
 }
@@ -61,8 +70,8 @@ function dept_fs_media_duplicates_checksum_info_alter(array &$providers) {
 /**
  * Implements hook_views_query_alter().
  */
-function dept_fs_views_query_alter(ViewExecutable $view, $query) {
-  if ($view->id() === 'media_duplicates') {
+function dept_fs_views_query_alter(ViewExecutable $view, QueryPluginBase $query): void {
+  if ($view->id() === 'media_duplicates' && $query instanceof Sql) {
     $query->addTag('media_duplicates_group_filter');
   }
 }
@@ -70,7 +79,11 @@ function dept_fs_views_query_alter(ViewExecutable $view, $query) {
 /**
  * Implements hook_query_TAG_alter().
  */
-function dept_fs_query_media_duplicates_group_filter_alter(AlterableInterface $query) {
+function dept_fs_query_media_duplicates_group_filter_alter(AlterableInterface $query): void {
+  if (!$query instanceof SelectInterface) {
+    return;
+  }
+
   $database = \Drupal::database();
 
   // We only want to return rows that have at least more than 1 matching
@@ -83,11 +96,13 @@ function dept_fs_query_media_duplicates_group_filter_alter(AlterableInterface $q
 
   $query->condition('media_field_data.duplicates_checksum', $checksum_query, 'IN');
   $query->isNotNull('media_field_data.duplicates_checksum');
-
 }
 
 /**
  * Implements hook_form_alter().
+ *
+ * @param array<string, mixed> $form
+ *   The form render array.
  */
 function dept_fs_form_alter(array &$form, FormStateInterface $form_state, string $form_id): void {
   // Views bulk forms have IDs in the format views_form_{view}_{display}.

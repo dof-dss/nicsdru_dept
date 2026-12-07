@@ -4,6 +4,7 @@ namespace Drupal\dept_fs\Form;
 
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Database\Connection;
+use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\ConfirmFormBase;
 use Drupal\Core\Form\ConfirmFormHelper;
@@ -14,10 +15,13 @@ use Drupal\Core\Url;
 use Drupal\dept_fs\ConsolidationStore;
 use Drupal\dept_fs\ConsolidationTable;
 use Drupal\entity_usage\EntityUsageInterface;
+use Drupal\media\MediaInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
  * Confirmation form for the Media Consolidator bulk action.
+ *
+ * @phpstan-consistent-constructor
  */
 class MediaConsolidatorConfirmForm extends ConfirmFormBase {
 
@@ -52,6 +56,14 @@ class MediaConsolidatorConfirmForm extends ConfirmFormBase {
 
   /**
    * {@inheritdoc}
+   *
+   * @param array<string, mixed> $form
+   *   The form render array.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   *
+   * @return array<string, mixed>
+   *   The form render array.
    */
   public function buildForm(array $form, FormStateInterface $form_state): array {
     $store = $this->tempStore->get('media_consolidator');
@@ -95,7 +107,7 @@ class MediaConsolidatorConfirmForm extends ConfirmFormBase {
         },
       ],
     ];
-    $form['actions']['cancel'] = ConfirmFormHelper::buildCancelLink($this, \Drupal::request());
+    $form['actions']['cancel'] = ConfirmFormHelper::buildCancelLink($this, $this->getRequest());
 
     // Show why the selection cannot be consolidated before the user submits.
     $errors = $this->getSelectionErrors($entities);
@@ -112,6 +124,11 @@ class MediaConsolidatorConfirmForm extends ConfirmFormBase {
 
   /**
    * {@inheritdoc}
+   *
+   * @param array<string, mixed> $form
+   *   The form render array.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
    */
   public function validateForm(array &$form, FormStateInterface $form_state): void {
     $mids = array_filter(explode(',', (string) $form_state->getValue('mids')));
@@ -171,15 +188,27 @@ class MediaConsolidatorConfirmForm extends ConfirmFormBase {
 
   /**
    * {@inheritdoc}
+   *
+   * @param array<string, mixed> $form
+   *   The form render array.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
    */
   public function submitForm(array &$form, FormStateInterface $form_state): void {
-    $media_storage = \Drupal::entityTypeManager()->getStorage('media');
+    $media_storage = $this->entityTypeManager->getStorage('media');
     $replacement_media_mid = $form_state->getValue('media_replacement');
     $mids = explode(',', $form_state->getValue('mids'));
     // Remove the replacement mid from the list to be processed.
     $mids = array_diff($mids, [$replacement_media_mid]);
+    /** @var \Drupal\media\MediaInterface[] $selected_media_entities */
     $selected_media_entities = $media_storage->loadMultiple($mids);
     $replacement_media = $media_storage->load($replacement_media_mid);
+
+    if (!$replacement_media instanceof MediaInterface) {
+      $this->messenger()->addError($this->t('The replacement media could not be loaded. No changes have been made.'));
+      return;
+    }
+
     $hosts = [];
     $skipped = [];
 
@@ -194,6 +223,15 @@ class MediaConsolidatorConfirmForm extends ConfirmFormBase {
         foreach ($host_sources as $host_type => $host_data) {
           foreach ($host_data as $host_id => $usage) {
             $media_host = $this->entityTypeManager->getStorage($host_type)->load($host_id);
+            if (!$media_host instanceof ContentEntityInterface) {
+              $skipped[] = $this->t('@media used by @type @id (host entity could not be loaded)', [
+                '@media' => $media_entity->label(),
+                '@type' => $host_type,
+                '@id' => $host_id,
+              ]);
+              continue;
+            }
+
             $hosts[$host_type][$host_id] = $media_host;
             foreach ($usage as $usage_data) {
               $consolidation = new ConsolidationStore($media_host, $usage_data, $media_entity, $replacement_media);
@@ -305,7 +343,7 @@ class MediaConsolidatorConfirmForm extends ConfirmFormBase {
    * @param \Drupal\dept_fs\ConsolidationStore $consolidation
    *   The store to process.
    */
-  protected function processEntityReference(ConsolidationStore $consolidation) {
+  protected function processEntityReference(ConsolidationStore $consolidation): void {
     // TODO: Provide target method on store, but must take into account the relationship method.
     $table_target_column = $consolidation->field() . "_target_id";
 
@@ -336,8 +374,7 @@ class MediaConsolidatorConfirmForm extends ConfirmFormBase {
    * @param \Drupal\dept_fs\ConsolidationStore $consolidation
    *   The store to process.
    */
-  protected function processMediaEmbed(ConsolidationStore $consolidation) {
-
+  protected function processMediaEmbed(ConsolidationStore $consolidation): void {
     $field = $consolidation->field() . "_value";
     // Only match embeds of the media being consolidated.
     $media_regex = '/(<drupal-media\b[^>]*?)data-entity-uuid=["\']' . preg_quote($consolidation->currentMedia->uuid(), '/') . '["\']/i';
