@@ -87,3 +87,21 @@ function dept_core_update_8005(): void {
     }
   }
 }
+
+/**
+ * Fix double-serialised values in link fields (DEPT-1597).
+ */
+function dept_core_update_8006(): string {
+  $connection = \Drupal::database();
+  $double_serialized = serialize(serialize([]));
+  $updated = 0;
+
+  foreach (['node__field_link', 'node_revision__field_link'] as $table) {
+    $updated += $connection->update($table)
+      ->fields(['field_link_options' => serialize([])])
+      ->condition('field_link_options', $double_serialized)
+      ->execute();
+  }
+
+  return t('Fixed @count double-serialized link options.', ['@count' => $updated]);
+}
