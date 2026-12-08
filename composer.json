@@ -340,6 +340,9 @@
                 "Stop off-canvas.js causing stuttering on moderation sidebar": "https://git.drupalcode.org/project/drupal/-/merge_requests/8209.diff",
                 "Toggle icon for toolbar menu missing for all tabs except Manage": "https://git.drupalcode.org/project/drupal/-/merge_requests/3894.diff"
             },
+            "drupal/date_facet_drilldown": {
+                "Prevent duplicate active year result when facets already adds it": "patches/date_facet_drilldown-duplicateyear.patch"
+            },
             "drupal/date_filter": {
                 "TypeError: array_key_exists(): Argument #2 ($array) must be of type array, string given": "https://www.drupal.org/files/issues/2024-02-06/3385419-typeerror-arraykeyexists-argument.patch"
             },
