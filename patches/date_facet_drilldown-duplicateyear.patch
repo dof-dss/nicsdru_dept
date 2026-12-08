@@ -2,7 +2,7 @@ diff --git a/src/Plugin/facets/processor/DateFacetDrilldownProcessor.php b/src/P
 index ebf7b72..320ecdb 100644
 --- a/src/Plugin/facets/processor/DateFacetDrilldownProcessor.php
 +++ b/src/Plugin/facets/processor/DateFacetDrilldownProcessor.php
-@@ -70,6 +70,13 @@ class DateFacetDrilldownProcessor extends ProcessorPluginBase implements BuildPr
+@@ -70,6 +70,12 @@ class DateFacetDrilldownProcessor extends ProcessorPluginBase implements BuildPr
      // Take YYYY from the start of the active item.
      if (preg_match('/^(\d{4})/', $activeItem, $matches)) {
        $year = $matches[0];
