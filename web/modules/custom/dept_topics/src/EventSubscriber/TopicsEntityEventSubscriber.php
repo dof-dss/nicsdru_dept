@@ -52,6 +52,11 @@ final class TopicsEntityEventSubscriber implements EventSubscriberInterface {
     $dept_id = $domain_source[0]['target_id'];
     Cache::invalidateTags(['topics_field:' . $dept_id]);
     Cache::invalidateTags([$dept_id . '_topics']);
+
+    if ($entity->bundle() === 'topic') {
+      Cache::invalidateTags(['handy_cache_tags:node:topic']);
+    }
+
   }
 
   /**
