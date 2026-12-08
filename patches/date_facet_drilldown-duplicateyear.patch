@@ -1,0 +1,17 @@
+diff --git a/src/Plugin/facets/processor/DateFacetDrilldownProcessor.php b/src/Plugin/facets/processor/DateFacetDrilldownProcessor.php
+index ebf7b72..320ecdb 100644
+--- a/src/Plugin/facets/processor/DateFacetDrilldownProcessor.php
++++ b/src/Plugin/facets/processor/DateFacetDrilldownProcessor.php
+@@ -70,6 +70,12 @@ class DateFacetDrilldownProcessor extends ProcessorPluginBase implements BuildPr
+     // Take YYYY from the start of the active item.
+     if (preg_match('/^(\d{4})/', $activeItem, $matches)) {
+       $year = $matches[0];
++      // Check if a year facet already exists.
++      foreach ($results as $result) {
++        if ((string) $result->getRawValue() === $year && $result->isActive()) {
++          return;
++        }
++      }
+       // Create new YYYY active facet.
+       $results[$year] = new Result($facet, $year, $year, 0);
+       $results[$year]->setActiveState(TRUE);
