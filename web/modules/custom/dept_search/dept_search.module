@@ -216,6 +216,15 @@ function dept_search_search_api_items_indexed(IndexInterface $index, array $item
   }
 
   if (!empty($tags)) {
+    $server = $index->getServerInstanceIfAvailable();
+    if ($server && $server->getBackendId() === 'search_api_solr') {
+      $configuration = $server->getBackendConfig();
+      $commit_within = (int) ($configuration['connector_config']['commit_within'] ?? 0);
+      if ($commit_within > 0) {
+        usleep(($commit_within + 100) * 1000);
+      }
+    }
+
     Cache::invalidateTags(array_unique($tags));
   }
 }
