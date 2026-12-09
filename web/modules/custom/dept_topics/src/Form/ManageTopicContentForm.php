@@ -92,6 +92,9 @@ final class ManageTopicContentForm extends FormBase {
 
     $form['child_content'] = [
       '#type' => 'table',
+      '#attributes' => [
+        'class' => ['manage-topic-content-table'],
+      ],
       '#tree' => TRUE,
       '#empty' => $this->t('This topic has no child content.'),
       '#tabledrag' => [
@@ -138,7 +141,7 @@ final class ManageTopicContentForm extends FormBase {
         '#title' => t('Edit'),
         '#url' => Url::fromRoute('entity.node.edit_form', ['node' => $child->id()]),
         '#attributes' => [
-          'class' => ['button--danger', 'link', 'button'],
+          'class' => ['manage-topic-content-edit'],
           'title' => t('Edit this subtopic to assign a new parent topic'),
           'target' => '_blank',
         ],
@@ -171,7 +174,6 @@ final class ManageTopicContentForm extends FormBase {
       '#attributes' => [
         'class' => [
           'manage-topic-content-cancel',
-          'button--danger',
           'use-ajax'
         ],
       ],

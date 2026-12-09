@@ -49,11 +49,11 @@ function dept_topics_moderation_sidebar_alter(&$build, &$context) {
           'data-dialog-type' => 'modal',
           'data-dialog-options' => Json::encode([
             'title' => t('Arrange topic content'),
-            'width' => '1000',
-            'minHeight' => 500,
-            'position' => ['my' => 'center top', 'at' => 'center top'],
-            'draggable' => TRUE,
+            'width' => 1000,
             'autoResize' => TRUE,
+            'classes' => [
+              'ui-dialog' => 'topic-content-dialog',
+            ],
           ]),
         ],
       ];
