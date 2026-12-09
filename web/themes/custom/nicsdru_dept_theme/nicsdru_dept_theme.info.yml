@@ -2,7 +2,7 @@ name: NICS Departmental Theme
 type: theme
 description: 'Base theme for Drupal 9 Departmental sites'
 package: NICS
-core_version_requirement: ^8.8 || ^9 || ^10
+core_version_requirement: ^8.8 || ^9 || ^10 || ^11
 base theme: nicsdru_origins_theme
 
 libraries:
@@ -12,7 +12,6 @@ libraries:
 
 ckeditor5-stylesheets:
   - css/1_base/links.css
-  - css/1_base/headings.css
   - css/1_base/text.css
   - css/1_base/tables.css
   - css/3_components/ckeditor.css

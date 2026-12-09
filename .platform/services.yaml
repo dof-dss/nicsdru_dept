@@ -7,8 +7,7 @@ db:
   # the CLI will return an error.
   type: mariadb:10.11
   # The disk attribute is the size of the persistent disk (in MB) allocated to the service.
-  disk: 15360
-
+  disk: 10752
   configuration:
     schemas:
       - main
@@ -30,7 +29,7 @@ solr_9_6:
       solr:
         core: default
 
-redis:
-  type: "redis:8.0"
+redis_8_8:
+  type: "redis:8.8"
   configuration:
     maxmemory_policy: allkeys-lfu

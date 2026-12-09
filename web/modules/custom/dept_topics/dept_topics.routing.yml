@@ -23,6 +23,8 @@ dept_topics.manage_topic_content.form:
     _form: 'Drupal\dept_topics\Form\ManageTopicContentForm'
   requirements:
     _permission: 'manage order of topic content'
+  options:
+    _admin_route: TRUE
 
 dept_topics.topic_structure_report:
   path: '/admin/topics/topic-structure-report/{node}'
@@ -39,3 +41,11 @@ dept_topics.topic_structure_report:
         bundle:
           - topic
           - subtopic
+
+dept_topics.dbapi_dashboard:
+  path: '/admin/topics/dbapi-dashboard'
+  defaults:
+    _title: 'DB API Dashboard'
+    _controller: '\Drupal\dept_topics\Controller\TopicsDbApiDashboard'
+  requirements:
+    _permission: 'administer content'
