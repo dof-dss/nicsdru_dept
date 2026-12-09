@@ -182,6 +182,10 @@ function dept_search_views_post_render(ViewExecutable $view, &$output, CachePlug
  * Implements hook_search_api_items_indexed().
  */
 function dept_search_search_api_items_indexed(IndexInterface $index, array $item_ids) {
+  static $tags_to_invalidate = [];
+  static $invalidation_delay = 0;
+  static $shutdown_registered = FALSE;
+
   // Invalidate custom dept_search_api_list cache tags added to
   // search_api based views in dept_search_views_post_render().
   $index_name = $index->id();
@@ -216,16 +220,25 @@ function dept_search_search_api_items_indexed(IndexInterface $index, array $item
   }
 
   if (!empty($tags)) {
+    $tags_to_invalidate = Cache::mergeTags($tags_to_invalidate, $tags);
     $server = $index->getServerInstanceIfAvailable();
     if ($server && $server->getBackendId() === 'search_api_solr') {
       $configuration = $server->getBackendConfig();
       $commit_within = (int) ($configuration['connector_config']['commit_within'] ?? 0);
       if ($commit_within > 0) {
-        usleep(($commit_within + 100) * 1000);
+        $invalidation_delay = max($invalidation_delay, $commit_within + 100);
       }
     }
 
-    Cache::invalidateTags(array_unique($tags));
+    if (!$shutdown_registered) {
+      register_shutdown_function(function () use (&$tags_to_invalidate, &$invalidation_delay) {
+        if ($invalidation_delay > 0) {
+          usleep($invalidation_delay * 1000);
+        }
+        Cache::invalidateTags($tags_to_invalidate);
+      });
+      $shutdown_registered = TRUE;
+    }
   }
 }
 
