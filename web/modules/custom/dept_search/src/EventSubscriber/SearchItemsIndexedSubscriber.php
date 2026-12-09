@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\dept_search\EventSubscriber;
 
 use Drupal\Core\Cache\CacheTagsInvalidatorInterface;
-use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\node\NodeInterface;
 use Drupal\search_api\Event\ItemsIndexedEvent;
@@ -20,26 +19,13 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 class SearchItemsIndexedSubscriber implements EventSubscriberInterface {
 
   /**
-   * Node storage.
-   */
-  protected EntityStorageInterface $nodeStorage;
-
-  /**
-   * Department storage.
-   */
-  protected EntityStorageInterface $departmentStorage;
-
-  /**
    * Constructs the subscriber.
    */
   public function __construct(
-    EntityTypeManagerInterface $entity_type_manager,
+    protected EntityTypeManagerInterface $entityTypeManager,
     protected CacheTagsInvalidatorInterface $cacheTagsInvalidator,
     protected SearchIndexVisibilityDelayInterface $visibilityDelay,
-  ) {
-    $this->nodeStorage = $entity_type_manager->getStorage('node');
-    $this->departmentStorage = $entity_type_manager->getStorage('department');
-  }
+  ) {}
 
   /**
    * {@inheritdoc}
@@ -59,7 +45,7 @@ class SearchItemsIndexedSubscriber implements EventSubscriberInterface {
 
     $index = $event->getIndex();
     $tags = $this->getCacheTags(
-      $this->nodeStorage->loadMultiple($node_ids),
+      $this->entityTypeManager->getStorage('node')->loadMultiple($node_ids),
       $index->id(),
     );
     if (!$tags) {
@@ -119,7 +105,7 @@ class SearchItemsIndexedSubscriber implements EventSubscriberInterface {
 
       if ($this->appliesToAllAffiliates($node)) {
         $domain_ids += array_fill_keys(
-          array_keys($this->departmentStorage->loadMultiple()),
+          array_keys($this->entityTypeManager->getStorage('department')->loadMultiple()),
           TRUE,
         );
         continue;
