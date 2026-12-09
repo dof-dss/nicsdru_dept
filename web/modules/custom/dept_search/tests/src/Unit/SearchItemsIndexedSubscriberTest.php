@@ -104,7 +104,7 @@ class SearchItemsIndexedSubscriberTest extends UnitTestCase {
    * Tests event handling, domain fields, tag format, and delayed invalidation.
    */
   public function testItemsIndexedEventDelaysThenInvalidatesTags(): void {
-    /** @var EntityStorageInterface&MockObject $node_storage */
+    /** @var \Drupal\Core\Entity\EntityStorageInterface&\PHPUnit\Framework\MockObject\MockObject $node_storage */
     $node_storage = $this->entityTypeManager->getStorage('node');
     $node = $this->createNode([
       'field_domain_access' => [
@@ -154,7 +154,7 @@ class SearchItemsIndexedSubscriberTest extends UnitTestCase {
    * Tests that all-affiliates content invalidates every department.
    */
   public function testAllAffiliatesGeneratesTagsForEveryDepartment(): void {
-    /** @var EntityStorageInterface&MockObject $department_storage */
+    /** @var \Drupal\Core\Entity\EntityStorageInterface&\PHPUnit\Framework\MockObject\MockObject $department_storage */
     $department_storage = $this->entityTypeManager->getStorage('department');
     $node = $this->createNode([
       'field_domain_all_affiliates' => [['value' => 1]],
@@ -177,7 +177,7 @@ class SearchItemsIndexedSubscriberTest extends UnitTestCase {
    * Tests that irrelevant indexed items do not load, delay, or invalidate.
    */
   public function testNoRelevantItemsDoesNothing(): void {
-    /** @var EntityStorageInterface&MockObject $node_storage */
+    /** @var \Drupal\Core\Entity\EntityStorageInterface&\PHPUnit\Framework\MockObject\MockObject $node_storage */
     $node_storage = $this->entityTypeManager->getStorage('node');
     $node_storage->expects($this->never())->method('loadMultiple');
     $this->visibilityDelay->expects($this->never())->method('delay');
@@ -194,7 +194,7 @@ class SearchItemsIndexedSubscriberTest extends UnitTestCase {
    * Tests that nodes without affected domains do not delay invalidation.
    */
   public function testNodeWithoutDomainsDoesNothing(): void {
-    /** @var EntityStorageInterface&MockObject $node_storage */
+    /** @var \Drupal\Core\Entity\EntityStorageInterface&\PHPUnit\Framework\MockObject\MockObject $node_storage */
     $node_storage = $this->entityTypeManager->getStorage('node');
     $node = $this->createNode([]);
     $node_storage->expects($this->once())
