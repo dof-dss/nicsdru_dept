@@ -220,24 +220,29 @@ function dept_search_search_api_items_indexed(IndexInterface $index, array $item
   }
 
   if (!empty($tags)) {
-    $tags_to_invalidate = Cache::mergeTags($tags_to_invalidate, $tags);
+    $delay = 0;
     $server = $index->getServerInstanceIfAvailable();
     if ($server && $server->getBackendId() === 'search_api_solr') {
       $configuration = $server->getBackendConfig();
       $commit_within = (int) ($configuration['connector_config']['commit_within'] ?? 0);
       if ($commit_within > 0) {
-        $invalidation_delay = max($invalidation_delay, $commit_within + 100);
+        $delay = $commit_within + 100;
       }
     }
 
-    if (!$shutdown_registered) {
-      register_shutdown_function(function () use (&$tags_to_invalidate, &$invalidation_delay) {
-        if ($invalidation_delay > 0) {
+    if ($delay > 0) {
+      $tags_to_invalidate = Cache::mergeTags($tags_to_invalidate, $tags);
+      $invalidation_delay = max($invalidation_delay, $delay);
+      if (!$shutdown_registered) {
+        register_shutdown_function(function () use (&$tags_to_invalidate, &$invalidation_delay) {
           usleep($invalidation_delay * 1000);
-        }
-        Cache::invalidateTags($tags_to_invalidate);
-      });
-      $shutdown_registered = TRUE;
+          Cache::invalidateTags($tags_to_invalidate);
+        });
+        $shutdown_registered = TRUE;
+      }
+    }
+    else {
+      Cache::invalidateTags(array_unique($tags));
     }
   }
 }
