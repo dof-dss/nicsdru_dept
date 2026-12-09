@@ -27,14 +27,9 @@ use PHPUnit\Framework\MockObject\MockObject;
 class SearchItemsIndexedSubscriberTest extends UnitTestCase {
 
   /**
-   * Node storage.
+   * Entity type manager.
    */
-  protected EntityStorageInterface&MockObject $nodeStorage;
-
-  /**
-   * Department storage.
-   */
-  protected EntityStorageInterface&MockObject $departmentStorage;
+  protected EntityTypeManagerInterface&MockObject $entityTypeManager;
 
   /**
    * Cache tag invalidator.
@@ -57,19 +52,19 @@ class SearchItemsIndexedSubscriberTest extends UnitTestCase {
   protected function setUp(): void {
     parent::setUp();
 
-    $this->nodeStorage = $this->createMock(EntityStorageInterface::class);
-    $this->departmentStorage = $this->createMock(EntityStorageInterface::class);
-    $entity_type_manager = $this->createMock(EntityTypeManagerInterface::class);
-    $entity_type_manager->method('getStorage')
+    $node_storage = $this->createMock(EntityStorageInterface::class);
+    $department_storage = $this->createMock(EntityStorageInterface::class);
+    $this->entityTypeManager = $this->createMock(EntityTypeManagerInterface::class);
+    $this->entityTypeManager->method('getStorage')
       ->willReturnMap([
-        ['node', $this->nodeStorage],
-        ['department', $this->departmentStorage],
+        ['node', $node_storage],
+        ['department', $department_storage],
       ]);
 
     $this->cacheTagsInvalidator = $this->createMock(CacheTagsInvalidatorInterface::class);
     $this->visibilityDelay = $this->createMock(SearchIndexVisibilityDelayInterface::class);
     $this->subscriber = new SearchItemsIndexedSubscriber(
-      $entity_type_manager,
+      $this->entityTypeManager,
       $this->cacheTagsInvalidator,
       $this->visibilityDelay,
     );
@@ -109,6 +104,8 @@ class SearchItemsIndexedSubscriberTest extends UnitTestCase {
    * Tests event handling, domain fields, tag format, and delayed invalidation.
    */
   public function testItemsIndexedEventDelaysThenInvalidatesTags(): void {
+    /** @var EntityStorageInterface&MockObject $node_storage */
+    $node_storage = $this->entityTypeManager->getStorage('node');
     $node = $this->createNode([
       'field_domain_access' => [
         ['target_id' => 'finance'],
@@ -119,7 +116,7 @@ class SearchItemsIndexedSubscriberTest extends UnitTestCase {
         ['target_id' => 'nigov'],
       ],
     ]);
-    $this->nodeStorage->expects($this->once())
+    $node_storage->expects($this->once())
       ->method('loadMultiple')
       ->with(['12'])
       ->willReturn([12 => $node]);
@@ -157,11 +154,13 @@ class SearchItemsIndexedSubscriberTest extends UnitTestCase {
    * Tests that all-affiliates content invalidates every department.
    */
   public function testAllAffiliatesGeneratesTagsForEveryDepartment(): void {
+    /** @var EntityStorageInterface&MockObject $department_storage */
+    $department_storage = $this->entityTypeManager->getStorage('department');
     $node = $this->createNode([
       'field_domain_all_affiliates' => [['value' => 1]],
       'field_domain_access' => [['target_id' => 'finance']],
     ]);
-    $this->departmentStorage->expects($this->once())
+    $department_storage->expects($this->once())
       ->method('loadMultiple')
       ->willReturn([
         'finance' => new \stdClass(),
@@ -178,7 +177,9 @@ class SearchItemsIndexedSubscriberTest extends UnitTestCase {
    * Tests that irrelevant indexed items do not load, delay, or invalidate.
    */
   public function testNoRelevantItemsDoesNothing(): void {
-    $this->nodeStorage->expects($this->never())->method('loadMultiple');
+    /** @var EntityStorageInterface&MockObject $node_storage */
+    $node_storage = $this->entityTypeManager->getStorage('node');
+    $node_storage->expects($this->never())->method('loadMultiple');
     $this->visibilityDelay->expects($this->never())->method('delay');
     $this->cacheTagsInvalidator->expects($this->never())->method('invalidateTags');
 
@@ -193,8 +194,10 @@ class SearchItemsIndexedSubscriberTest extends UnitTestCase {
    * Tests that nodes without affected domains do not delay invalidation.
    */
   public function testNodeWithoutDomainsDoesNothing(): void {
+    /** @var EntityStorageInterface&MockObject $node_storage */
+    $node_storage = $this->entityTypeManager->getStorage('node');
     $node = $this->createNode([]);
-    $this->nodeStorage->expects($this->once())
+    $node_storage->expects($this->once())
       ->method('loadMultiple')
       ->with(['12'])
       ->willReturn([12 => $node]);
