@@ -99,7 +99,7 @@
     // heading but still want your text to be displayed inline.
     #{headings()} {
       font-weight: normal;
-      color: $text;
+      color: color(headings);
 
       strong,
       b {
