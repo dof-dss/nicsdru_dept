@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f11c99c019a32bafc876cd566e6f3749",
+    "content-hash": "cb7a61e4ebfb25270a0a46034e72f5a0",
     "packages": [
         {
             "name": "asm89/stack-cors",
@@ -4731,6 +4731,54 @@
             }
         },
         {
+            "name": "drupal/entity_revisions_bulk_delete",
+            "version": "1.0.0-beta1",
+            "source": {
+                "type": "git",
+                "url": "https://git.drupalcode.org/project/entity_revisions_bulk_delete.git",
+                "reference": "1.0.0-beta1"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://ftp.drupal.org/files/projects/entity_revisions_bulk_delete-1.0.0-beta1.zip",
+                "reference": "1.0.0-beta1",
+                "shasum": "b32d4b09e41645709db67203249ae1879af806d5"
+            },
+            "require": {
+                "drupal/core": "^11.2"
+            },
+            "type": "drupal-module",
+            "extra": {
+                "drupal": {
+                    "version": "1.0.0-beta1",
+                    "datestamp": "1797241341",
+                    "security-coverage": {
+                        "status": "not-covered",
+                        "message": "Project has not opted into security advisory coverage!"
+                    }
+                }
+            },
+            "notification-url": "https://packages.drupal.org/8/downloads",
+            "license": [
+                "GPL-2.0-or-later"
+            ],
+            "authors": [
+                {
+                    "name": "omahm",
+                    "homepage": "https://www.drupal.org/user/540058"
+                }
+            ],
+            "description": "Allows selection and bulk deletion of revisions for any revisionable entity type. Integrates with the Diff module when installed.",
+            "homepage": "https://www.drupal.org/project/entity_revisions_bulk_delete",
+            "keywords": [
+                "Actively maintained",
+                "Content editing experience"
+            ],
+            "support": {
+                "source": "https://git.drupalcode.org/project/entity_revisions_bulk_delete"
+            }
+        },
+        {
             "name": "drupal/entity_usage",
             "version": "dev-2.x",
             "source": {
@@ -7302,17 +7350,17 @@
         },
         {
             "name": "drupal/revisions_bulk_operations",
-            "version": "2.0.0-alpha2",
+            "version": "2.0.0",
             "source": {
                 "type": "git",
                 "url": "https://git.drupalcode.org/project/revisions_bulk_operations.git",
-                "reference": "2.0.0-alpha2"
+                "reference": "2.0.0"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://ftp.drupal.org/files/projects/revisions_bulk_operations-2.0.0-alpha2.zip",
-                "reference": "2.0.0-alpha2",
-                "shasum": "205647ccabb080c080d5c427c0f12f75e34bd3b8"
+                "url": "https://ftp.drupal.org/files/projects/revisions_bulk_operations-2.0.0.zip",
+                "reference": "2.0.0",
+                "shasum": "6dccbf13e551b24737ab30a9043d7b5a4767fb37"
             },
             "require": {
                 "drupal/core": "^10.3 || ^11"
@@ -7320,11 +7368,11 @@
             "type": "drupal-module",
             "extra": {
                 "drupal": {
-                    "version": "2.0.0-alpha2",
-                    "datestamp": "1790852770",
+                    "version": "2.0.0",
+                    "datestamp": "1796809354",
                     "security-coverage": {
-                        "status": "not-covered",
-                        "message": "Alpha releases are not covered by Drupal security advisories."
+                        "status": "covered",
+                        "message": "Covered by Drupal's security advisory policy"
                     }
                 }
             },
@@ -7360,6 +7408,10 @@
             ],
             "description": "Allows multiple selection and deletion of revisions for nodes.",
             "homepage": "https://www.drupal.org/project/revisions_bulk_operations",
+            "keywords": [
+                "Actively maintained",
+                "Administration tools"
+            ],
             "support": {
                 "source": "https://git.drupalcode.org/project/revisions_bulk_operations"
             }
@@ -22596,11 +22648,11 @@
         "drupal/domain": 5,
         "drupal/domain_path": 10,
         "drupal/domain_simple_sitemap": 10,
+        "drupal/entity_revisions_bulk_delete": 10,
         "drupal/entity_usage": 20,
         "drupal/masquerade": 10,
         "drupal/media_views_filter": 5,
         "drupal/revision_manager": 10,
-        "drupal/revisions_bulk_operations": 15,
         "drupal/ultimate_cron": 10
     },
     "prefer-stable": true,
