@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+# ----------------------------------------------------------------------------------------
+# DDEV tasks
+# ----------------------------------------------------------------------------------------
+
+version: '3'
+
+tasks:
+
+  run:
+    dir: '{{.DIR}}'
+    requires:
+      vars: [CMD]
+    cmds:
+      - ddev {{.CMD}}
+
+  db-import:
+    requires:
+      vars: [FILE]
+    cmds:
+      - ddev import-db --file "{{.FILE}}"
+
+  xdebug-toggle:
+    silent: true
+    cmds:
+      - ddev xdebug toggle >/dev/null 2>&1
+      - ddev xdebug status | grep -qi enabled && echo enabled || echo disabled

@@ -1,0 +1,78 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+# ----------------------------------------------------------------------------------------
+# HUpsun tasks
+# ----------------------------------------------------------------------------------------
+
+version: '3'
+
+tasks:
+
+  environments:
+    silent: true
+    cmds:
+      - |
+        upsun environment:list --no-inactive --format tsv --no-header -p {{.HOSTING_PROJECT_ID}} -c id,status \
+          | awk -F '\t' 'BEGIN { OFS = "\t"; map["active"] = "running"; map["dirty"] = "building" }
+              { s = tolower($2); print $1, (s in map ? map[s] : s) }'
+
+  db-dump:
+    silent: true
+    requires:
+      vars: [ENVIRONMENT, FILE]
+    cmds:
+      - upsun db:dump -p {{.HOSTING_PROJECT_ID}} -e "{{.ENVIRONMENT}}" --gzip --file "{{.FILE}}" --yes
+
+  resume:
+    silent: true
+    requires:
+      vars: [ENVIRONMENT]
+    cmds:
+      - upsun environment:resume -p {{.HOSTING_PROJECT_ID}} -e "{{.ENVIRONMENT}}" --yes
+
+  ssh:
+    silent: true
+    interactive: true
+    requires:
+      vars: [ENVIRONMENT]
+    cmds:
+      - upsun ssh -p {{.HOSTING_PROJECT_ID}} -e "{{.ENVIRONMENT}}" {{if .ARGS}}-- {{.ARGS}}{{end}}
+
+  drush:
+    silent: true
+    interactive: true
+    requires:
+      vars: [ENVIRONMENT]
+    cmds:
+      - upsun drush -p {{.HOSTING_PROJECT_ID}} -e "{{.ENVIRONMENT}}" {{if .ARGS}}-- {{.ARGS}}{{end}}
+
+  log-types:
+    silent: true
+    requires:
+      vars: [ENVIRONMENT]
+    cmds:
+      - upsun ssh -p {{.HOSTING_PROJECT_ID}} -e "{{.ENVIRONMENT}}" -- ls /var/log 2>/dev/null | sed -n 's/\.log$//p'
+
+  logs:
+    silent: true
+    interactive: true
+    requires:
+      vars: [ENVIRONMENT, TYPE]
+    cmds:
+      - upsun log -p {{.HOSTING_PROJECT_ID}} -e "{{.ENVIRONMENT}}" {{if .FOLLOW}}--tail{{end}} "{{.TYPE}}"
+
+  db-tunnel:
+    silent: true
+    requires:
+      vars: [ENVIRONMENT]
+    cmds:
+      - upsun tunnel:open -p {{.HOSTING_PROJECT_ID}} -e "{{.ENVIRONMENT}}" --yes >/dev/null 2>&1 || true
+      - |
+        upsun tunnel:info -p {{.HOSTING_PROJECT_ID}} -e "{{.ENVIRONMENT}}" --encode 2>/dev/null \
+          | base64 --decode \
+          | jq -r '.database[0] | "\(.scheme)://\(.username):\(.password // "")@\(.host):\(.port)/\(.path // "")"'
+
+  db-tunnel-close:
+    silent: true
+    cmds:
+      - upsun tunnel:close -p {{.HOSTING_PROJECT_ID}} --all --yes

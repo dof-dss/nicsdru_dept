@@ -13,12 +13,24 @@
 version: '3'
 
 vars:
+  HOSTING: upsun
+  HOSTING_PROJECT_ID: dnvkwx4xjhiza
+  LOCAL_ENV: ddev
+  DB_CLIENT: Sequel Ace
+  PATH_DOWNLOADS: .ddev/.downloads
   PATH_THEME: web/themes/custom/nicsdru_dept_theme
   PATH_ORIGINS_MODULES: web/modules/origins
   REPO_PLAYWRIGHT: https://github.com/dof-dss/Playwright-Departmental playwright
   REPO_ORIGINS_MODULES: https://github.com/dof-dss/nicsdru_origins_modules.git
   BRANCH_ORIGINS_MODULES: 11.x-dev
-  UPSUN_PROJECT_ID: dnvkwx4xjhiza
+
+includes:
+  hosting:
+    taskfile: ./taskfiles/hosting/{{.HOSTING}}.yml
+    vars:
+      HOSTING_PROJECT_ID: '{{.HOSTING_PROJECT_ID}}'
+  local:
+    taskfile: ./taskfiles/local/{{.LOCAL_ENV}}.yml
 
 tasks:
 
@@ -29,18 +41,295 @@ tasks:
         msg: gum is not installed. Install it with 'brew install gum' on mac, for other platforms visit https://github.com/charmbracelet/gum#installation.
     cmds:
       - |
-        task --list-all --json \
+        task --list --json \
           | jq -r '(["Task","Description","Aliases"] | @csv), (.tasks[] | [.name, .desc, (.aliases | join(", "))] | @csv)' \
           | gum table --print
     silent: true
 
-  ##################
-  # - Playwright - #
-  ##################
+  ##############
+  # - Remote - #
+  ##############
 
-  playwright-install:
-    desc: Install playwright tests and dependencies
-    aliases: [p-install]
+  remote:environments:
+    desc: List the remote hosting environments and whether they are running or paused
+    aliases: [envs]
+    silent: true
+    cmds:
+      - |
+        (printf 'Environment\tStatus\n'; task hosting:environments | awk -F '\t' -f taskfiles/status-label.awk) \
+          | gum table --print --separator $'\t'
+
+  # Prompts for an environment (or uses ENV=<id> if passed), offers to resume
+  # it if it is paused, and prints its ID. Prints nothing if cancelled.
+  remote:select-environment:
+    silent: true
+    interactive: true
+    cmds:
+      - |
+        ENVIRONMENTS=$(task hosting:environments)
+        ENVIRONMENT="{{.ENV}}"
+        if [ -z "$ENVIRONMENT" ]; then
+          ENVIRONMENT=$(echo "$ENVIRONMENTS" \
+            | awk -F '\t' -f taskfiles/status-label.awk \
+            | awk -F '\t' '{ printf "%-30s %s\t%s\n", $1, $2, $1 }' \
+            | gum choose --label-delimiter $'\t' --header "Select a remote environment")
+          [ -n "$ENVIRONMENT" ] || exit 0
+        fi
+
+        STATUS=$(echo "$ENVIRONMENTS" | awk -F '\t' -v env="$ENVIRONMENT" '$1 == env { print $2 }')
+        if [ -z "$STATUS" ]; then
+          gum style --foreground 1 "Unknown environment: $ENVIRONMENT" >&2
+          exit 0
+        fi
+
+        if [ "$STATUS" = paused ]; then
+          gum confirm "$ENVIRONMENT is paused. Resume it first?" || exit 0
+          gum style --foreground 4 "Resuming $ENVIRONMENT..." >&2
+          task hosting:resume ENVIRONMENT="$ENVIRONMENT" >&2 || exit 0
+        fi
+
+        echo "$ENVIRONMENT"
+
+  remote:resume:
+    desc: Resume a paused remote environment
+    aliases: [resume]
+    interactive: true
+    silent: true
+    cmds:
+      - |
+        PAUSED=$(task hosting:environments | awk -F '\t' '$2 == "paused" { print $1 }')
+        if [ -z "$PAUSED" ]; then
+          gum style --foreground 2 "No paused environments."
+          exit 0
+        fi
+
+        ENVIRONMENT=$(echo "$PAUSED" | gum choose --header "Select a paused environment to resume")
+        [ -n "$ENVIRONMENT" ] || exit 0
+
+        gum style --foreground 4 "Resuming $ENVIRONMENT..."
+        task hosting:resume ENVIRONMENT="$ENVIRONMENT" || exit 1
+        gum style --foreground 2 "$ENVIRONMENT is running."
+
+  remote:db-pull:
+    desc: Pull a database from a remote environment, optionally importing it locally
+    aliases: [pull]
+    interactive: true
+    silent: true
+    cmds:
+      - |
+        ENVIRONMENT=$(task remote:select-environment ENV="{{.ENV}}")
+        [ -n "$ENVIRONMENT" ] || exit 0
+
+        IMPORT=false
+        gum confirm "Import the dump into the local environment?" && IMPORT=true
+
+        mkdir -p "{{.PATH_DOWNLOADS}}"
+        DUMP_FILE="{{.PATH_DOWNLOADS}}/{{.HOSTING}}-$ENVIRONMENT.sql.gz"
+
+        task hosting:db-dump ENVIRONMENT="$ENVIRONMENT" FILE="$DUMP_FILE" || exit 1
+        gum style --foreground 2 "Database dump downloaded to $DUMP_FILE"
+
+        if [ "$IMPORT" = true ]; then
+          # No gum spin here: it buffers output and strips the TTY, which
+          # corrupts the formatting of the post-import-db hooks (drush cim).
+          gum style --foreground 4 "Importing $ENVIRONMENT database locally..."
+          task local:db-import FILE="$DUMP_FILE"
+        fi
+
+  remote:ssh:
+    desc: Open a shell on a remote environment (or run a command, e.g. task remote:ssh -- ls)
+    aliases: [ssh]
+    interactive: true
+    silent: true
+    cmds:
+      - |
+        ENVIRONMENT=$(task remote:select-environment ENV="{{.ENV}}")
+        [ -n "$ENVIRONMENT" ] || exit 0
+        task hosting:ssh ENVIRONMENT="$ENVIRONMENT" ARGS={{shellQuote .CLI_ARGS}}
+
+  remote:drush:
+    desc: Run drush on a remote environment (e.g. task remote:drush -- uli)
+    aliases: [rdrush]
+    interactive: true
+    silent: true
+    cmds:
+      - |
+        ENVIRONMENT=$(task remote:select-environment ENV="{{.ENV}}")
+        [ -n "$ENVIRONMENT" ] || exit 0
+        task hosting:drush ENVIRONMENT="$ENVIRONMENT" ARGS={{shellQuote .CLI_ARGS}}
+
+  remote:logs:
+    desc: Show or follow a log on a remote environment
+    aliases: [logs]
+    interactive: true
+    silent: true
+    cmds:
+      - |
+        ENVIRONMENT=$(task remote:select-environment ENV="{{.ENV}}")
+        [ -n "$ENVIRONMENT" ] || exit 0
+
+        TYPE="{{.TYPE}}"
+        if [ -z "$TYPE" ]; then
+          TYPE=$(gum spin --spinner points --title "Fetching log types..." --show-output -- \
+              task hosting:log-types ENVIRONMENT="$ENVIRONMENT" \
+            | gum choose --header "Select a log")
+          [ -n "$TYPE" ] || exit 0
+        fi
+
+        FOLLOW=""
+        gum confirm "Follow the log?" --affirmative "Follow" --negative "Last 100 lines" && FOLLOW=true
+        task hosting:logs ENVIRONMENT="$ENVIRONMENT" TYPE="$TYPE" FOLLOW="$FOLLOW"
+
+  remote:db-tunnel:
+    desc: Open a tunnel to a remote database and connect to it with the database client
+    aliases: [tunnel]
+    interactive: true
+    silent: true
+    cmds:
+      - |
+        ENVIRONMENT=$(task remote:select-environment ENV="{{.ENV}}")
+        [ -n "$ENVIRONMENT" ] || exit 0
+
+        URL=$(gum spin --spinner points --title "Opening tunnel to $ENVIRONMENT..." --show-output -- \
+          task hosting:db-tunnel ENVIRONMENT="$ENVIRONMENT")
+        case "$URL" in
+          *://*@*) ;;
+          *) gum style --foreground 1 "Could not open a database tunnel to $ENVIRONMENT."; exit 1 ;;
+        esac
+
+        # Show the location only; the URL contains the password.
+        gum style --foreground 2 "Tunnel to $ENVIRONMENT database open at ${URL##*@}"
+        if [ -n "{{.DB_CLIENT}}" ]; then
+          open -a "{{.DB_CLIENT}}" "$URL" || gum style --foreground 1 "Could not open {{.DB_CLIENT}}."
+        fi
+        gum style --faint "Close it with: task remote:db-tunnel-close"
+
+  remote:db-tunnel-close:
+    desc: Close all open remote database tunnels
+    aliases: [tunnel-close]
+    silent: true
+    cmds:
+      - task: hosting:db-tunnel-close
+
+  #############
+  # - Local - #
+  #############
+
+  local:debug-toggle:
+    desc: Toggle the PHP debugger (Xdebug)
+    aliases: [xdb]
+    silent: true
+    cmds:
+      - |
+        STATE=$(task local:xdebug-toggle)
+        case "$STATE" in
+          enabled) COLOUR=2; TEXT="✅ Xdebug enabled" ;;
+          disabled) COLOUR=1; TEXT="❌ Xdebug disabled" ;;
+          *) COLOUR=7; TEXT="$STATE" ;;
+        esac
+        gum style --border rounded --border-foreground "$COLOUR" --foreground "$COLOUR" --padding "0 2" "$TEXT"
+
+  ############
+  # - Site - #
+  ############
+
+  site:config-import:
+    desc: Import site config
+    aliases: [cim]
+    cmds:
+      - task: local:run
+        vars: { CMD: drush config:import -y }
+
+  site:config-export:
+    desc: Export site config
+    aliases: [cex]
+    cmds:
+      - task: local:run
+        vars: { CMD: drush config:export -y }
+
+  site:cache-clear:
+    desc: Clear all site caches
+    aliases: [cc]
+    cmds:
+      - task: local:run
+        vars: { CMD: drush cache:rebuild }
+
+  site:cron:
+    desc: Run the site cron
+    aliases: [cron]
+    cmds:
+      - task: local:run
+        vars: { CMD: drush cron }
+
+  ############
+  # - Code - #
+  ############
+
+  code:lint:
+    desc: Run coding standards and deprecation checks against the current directory
+    aliases: [lint]
+    cmds:
+      - task: local:run
+        vars: { CMD: phpcs ./, DIR: '{{.USER_WORKING_DIR}}' }
+      - task: local:run
+        vars: { CMD: drck ./, DIR: '{{.USER_WORKING_DIR}}' }
+
+  ############
+  # - Deps - #
+  ############
+
+  deps:outdated:
+    desc: Display outdated Drupal packages
+    aliases: [outdated]
+    silent: true
+    cmds:
+      - gum spin --spinner points --title "Calculating outdated Drupal packages..." --show-output -- task local:run CMD="composer outdated 'drupal/*'"
+
+  deps:origins-dev:
+    desc: Clone the Origins modules and check out the development branch
+    aliases: [origins]
+    cmds:
+      - rm -rf {{.PATH_ORIGINS_MODULES}}
+      - git clone {{.REPO_ORIGINS_MODULES}} {{.PATH_ORIGINS_MODULES}}
+      - git -C {{.PATH_ORIGINS_MODULES}} checkout {{.BRANCH_ORIGINS_MODULES}}
+
+  #############
+  # - Theme - #
+  #############
+
+  theme:install:
+    desc: Install the theme dependencies
+    cmds:
+      - task: local:run
+        vars: { CMD: npm install, DIR: '{{.PATH_THEME}}' }
+
+  theme:build:
+    desc: Build the theme CSS
+    aliases: [tb]
+    cmds:
+      - task: local:run
+        vars: { CMD: npm run css, DIR: '{{.PATH_THEME}}' }
+
+  theme:watch:
+    desc: Watch and rebuild the theme CSS
+    aliases: [tw]
+    cmds:
+      - task: local:run
+        vars: { CMD: npm run watch-scss, DIR: '{{.PATH_THEME}}' }
+
+  ############
+  # - Test - #
+  ############
+
+  test:unit:
+    desc: Run unit tests against the custom modules
+    aliases: [unit]
+    cmds:
+      - task: local:run
+        vars: { CMD: 'phpunit web/modules/custom {{.CLI_ARGS}}' }
+
+  test:e2e-install:
+    desc: Install the end-to-end tests and dependencies
     status:
       - test -d playwright
     cmds:
@@ -49,36 +338,24 @@ tasks:
       - cd playwright && npx playwright install
     silent: true
 
-  playwright-update:
-    desc: Update the playwright tests and dependencies
-    aliases: [p-update]
+  test:e2e-update:
+    desc: Update the end-to-end tests and dependencies
     dir: playwright
     preconditions:
       - sh: test -d .git
-        msg: playwright not found. Run 'task playwright-install' first.
+        msg: End-to-end tests not found. Run 'task test:e2e-install' first.
     cmds:
       - git pull
       - npm install
       - npx playwright install
     silent: true
 
-  playwright-list-tags:
-    desc: List all tags used in the playwright tests (optionally pass a directory, e.g. task playwright-tags -- tests/smoke)
-    aliases: [p-list-tags]
-    dir: playwright
-    cmds:
-      - npx playwright test --list --reporter=json {{.CLI_ARGS}} | jq -r '[.. | .tags? // empty | .[]] | unique | .[]'
-    silent: true
-
-  playwright-test-tags:
-    desc: Choose tags from a checkbox list and run the matching playwright tests
-    aliases: [p-tags]
+  test:e2e:
+    desc: Choose tags from a checkbox list and run the matching end-to-end tests
+    aliases: [e2e]
     dir: playwright
     interactive: true
     silent: true
-    preconditions:
-      - sh: command -v gum
-        msg: gum is required. Install it with 'brew install gum'.
     cmds:
       - |
         TAGS=$(npx playwright test --list --reporter=json | jq -r '[.. | .tags? // empty | .[]] | unique | .[]')
@@ -97,27 +374,33 @@ tasks:
         GREP=$(echo "$SELECTED" | paste -sd'|' -)
         npx playwright test --grep "$GREP"
 
-  playwright-report:
-    desc: Display the playwright report
-    aliases: [p-report]
+  test:e2e-tags:
+    desc: List all tags used in the end-to-end tests (optionally pass a directory, e.g. task test:e2e-tags -- tests/smoke)
+    aliases: [e2e-tags]
+    dir: playwright
+    cmds:
+      - npx playwright test --list --reporter=json {{.CLI_ARGS}} | jq -r '[.. | .tags? // empty | .[]] | unique | .[]'
+    silent: true
+
+  test:e2e-report:
+    aliases: [e2e-report]
+    desc: Display the end-to-end test report
     dir: playwright
     cmds:
       - npx playwright show-report
     silent: true
 
-  playwright-help:
-    desc: Display playwright help and guidance
-    aliases: [p-help]
+  test:e2e-help:
+    desc: Display end-to-end test help and guidance
     preconditions:
       - sh: test -f playwright/README.md
-        msg: playwright/README.md not found. Run 'task playwright-install' first.
+        msg: playwright/README.md not found. Run 'task test:e2e-install' first.
     cmds:
       - gum pager < playwright/README.md
     silent: true
 
-  playwright-sites:
-    desc: Display site URL's tests will run against
-    aliases: [p-sites]
+  test:e2e-targets:
+    desc: Display the site URLs the end-to-end tests will run against
     preconditions:
       - sh: test -f .ddev/.env
         msg: .ddev/.env not found.
@@ -128,140 +411,3 @@ tasks:
           | sed -E "s/^([^=]+)=['\"]?([^'\"]*)['\"]?.*/\1,\2/") \
           | gum table --print
     silent: true
-
-  #############
-  # - Theme - #
-  #############
-
-  theme-install:
-    desc: Install the theme dependencies
-    aliases: [t-install]
-    dir: '{{.PATH_THEME}}'
-    cmds:
-      - ddev npm install
-
-  theme-css-compile:
-    desc: Compile the theme SCSS
-    aliases: [t-cc]
-    dir: '{{.PATH_THEME}}'
-    cmds:
-      - ddev npm run css
-
-  theme-css-watch:
-    desc: Watch and compile the theme SCSS
-    aliases: [t-cw]
-    dir: '{{.PATH_THEME}}'
-    cmds:
-      - ddev npm run watch-scss
-
-  ###################
-  # - Development - #
-  ###################
-
-  dev-origins-modules:
-    desc: Clone the Origins modules and check out the development branch
-    aliases: [dev-origins]
-    cmds:
-      - rm -rf {{.PATH_ORIGINS_MODULES}}
-      - git clone {{.REPO_ORIGINS_MODULES}} {{.PATH_ORIGINS_MODULES}}
-      - git -C {{.PATH_ORIGINS_MODULES}} checkout {{.BRANCH_ORIGINS_MODULES}}
-
-  dev-lint:
-    desc: Run PHPCS and Drupal checks against the current directory
-    aliases: [lint]
-    dir: '{{.USER_WORKING_DIR}}'
-    cmds:
-      - ddev phpcs ./
-      - ddev drck ./
-
-  dev-xdebug:
-    desc: Toggle XDebug
-    aliases: [xdb]
-    cmds:
-      - |
-        OUTPUT=$(ddev xdebug toggle 2>&1)
-        case "$OUTPUT" in
-          *"Enabled xdebug"*) COLOUR=2; TEXT="✅ $OUTPUT" ;;
-          *"Disabled xdebug"*) COLOUR=1; TEXT="❌ $OUTPUT" ;;
-          *) COLOUR=7; TEXT="$OUTPUT" ;;
-        esac
-        gum style --border rounded --border-foreground "$COLOUR" --foreground "$COLOUR" --padding "0 2" "$TEXT"
-    silent: true
-
-  phpunit-custom:
-    desc: Run phpunit against the custom modules
-    aliases: [punit]
-    cmds:
-      - ddev phpunit web/modules/custom {{.CLI_ARGS}}
-
-
-  ####################
-  # - Drupal/Drush - #
-  ####################
-
-  drupal-config-import:
-    desc: Import Drupal config
-    aliases: [dcim]
-    cmds:
-      - ddev drush config:import -y
-
-  drupal-config-export:
-    desc: Export Drupal config
-    aliases: [dcex]
-    cmds:
-      - ddev drush config:export -y
-      -
-  drupal-cache-clear:
-    desc: Clear all Drupal caches
-    aliases: [dcc]
-    cmds:
-      - ddev drush cache:clear
-
-  drupal-cron:
-    desc: Execute the Drupal cron
-    aliases: [dcr]
-    cmds:
-      - ddev drush cron
-
-  drupal-outdated:
-    desc: Display outdated packages
-    aliases: [dout]
-    silent: true
-    cmds:
-      - gum spin --spinner points --title "Calculating outdated Drupal packages..." --show-output -- ddev composer outdated 'drupal/*'
-
-  #############
-  # - Upsun - #
-  #############
-
-  upsun-environments:
-    desc: Fetch active environments on upsun
-    aliases: [u-env]
-    silent: true
-    interactive: false
-    cmds:
-      - upsun environment:list --status active --format csv --no-header -p {{.UPSUN_PROJECT_ID}} -c id
-
-  upsun-db-dump:
-    desc: Fetch a database dump from Upsun, optionally importing it to ddev
-    aliases: [u-dump]
-    interactive: true
-    silent: true
-    cmds:
-      - |
-        ENVIRONMENT=$(task upsun-environments | gum choose --header "Select an Upsun environment")
-        [ -n "$ENVIRONMENT" ] || exit 0
-
-        DUMP_DIR=.ddev/.downloads
-        mkdir -p "$DUMP_DIR"
-        DUMP_FILE="$DUMP_DIR/upsun-$ENVIRONMENT.sql.gz"
-
-        upsun db:dump -p {{.UPSUN_PROJECT_ID}} -e "$ENVIRONMENT" --gzip --file "$DUMP_FILE" --yes || exit 1
-        gum style --foreground 2 "Database dump downloaded to $DUMP_FILE"
-
-        if gum confirm "Import the dump into ddev?"; then
-          # No gum spin here: it buffers output and strips the TTY, which
-          # corrupts the formatting of the post-import-db hooks (drush cim).
-          gum style --foreground 4 "Importing $ENVIRONMENT database to ddev..."
-          ddev import-db --file "$DUMP_FILE"
-        fi
