@@ -279,11 +279,84 @@ tasks:
   ############
 
   deps:outdated:
-    desc: Display outdated Drupal packages
+    desc: List outdated Drupal packages, then open a package's page or update it
     aliases: [outdated]
+    interactive: true
     silent: true
     cmds:
-      - gum spin --spinner points --title "Calculating outdated Drupal packages..." --show-output -- task local:run CMD="composer outdated 'drupal/*'"
+      - |
+        while true; do
+          JSON=$(gum spin --spinner points --title "Calculating outdated Drupal packages..." --show-output -- \
+            task --silent local:run CMD="composer outdated 'drupal/*' --format=json")
+          COUNT=$(echo "$JSON" | jq '.installed | length')
+          if [ "${COUNT:-0}" -eq 0 ]; then
+            gum style --foreground 2 "All Drupal packages are up to date."
+            exit 0
+          fi
+
+          # Label: name, installed -> latest, and whether it is within the
+          # current constraint (minor/patch) or a major upgrade.
+          PACKAGE=$(echo "$JSON" | jq -r '
+              def pad($w): . + " " * ($w - length + 2);
+              .installed
+              | (map(.name | length) | max) as $n
+              | (map(.version | length) | max) as $v
+              | (map(.latest | length) | max) as $l
+              | .[]
+              | (.name | pad($n)) + (.version | pad($v)) + "→ " + (.latest | pad($l))
+                + (if ."latest-status" == "semver-safe-update" then "🟢 minor/patch" else "🟠 major" end)
+                + (if ."direct-dependency" then "" else " (indirect)" end)
+                + "\t" + .name' \
+            | gum choose --label-delimiter $'\t' --height 20 \
+                --header "$COUNT outdated packages. Select one (esc to quit)")
+          [ -n "$PACKAGE" ] || exit 0
+
+          INFO=$(echo "$JSON" | jq -c --arg p "$PACKAGE" '.installed[] | select(.name == $p)')
+          LATEST=$(echo "$INFO" | jq -r '.latest')
+          SAFE=$(echo "$INFO" | jq -r 'if ."latest-status" == "semver-safe-update" then "yes" else "" end')
+          HOMEPAGE=$(echo "$INFO" | jq -r '.homepage // empty')
+          [ -n "$HOMEPAGE" ] || HOMEPAGE="https://packagist.org/packages/$PACKAGE"
+
+          # Core packages are pinned together by drupal/core-recommended, so
+          # they have to be updated as a set.
+          case "$PACKAGE" in
+            drupal/core|drupal/core-*)
+              UPDATE_LABEL="Update Drupal core packages"
+              UPDATE_CMD="composer update 'drupal/core-*' --with-all-dependencies" ;;
+            *)
+              DIRECT=$(echo "$INFO" | jq -r 'if ."direct-dependency" then "yes" else "" end')
+              if [ -n "$SAFE" ]; then
+                UPDATE_LABEL="Update to $LATEST"
+                UPDATE_CMD="composer update $PACKAGE --with-all-dependencies"
+              elif [ -z "$DIRECT" ]; then
+                # Not in composer.json: the packages that require it decide
+                # the version, so only update within their constraints.
+                UPDATE_LABEL="Update as far as the packages requiring it allow ($LATEST is a major release)"
+                UPDATE_CMD="composer update $PACKAGE --with-all-dependencies"
+              else
+                DEV=$(jq -r --arg p "$PACKAGE" 'if (."require-dev" // {}) | has($p) then "--dev " else "" end' composer.json)
+                UPDATE_LABEL="Update to $LATEST (major, changes the composer.json constraint)"
+                UPDATE_CMD="composer require $DEV$PACKAGE:^$LATEST --with-all-dependencies"
+              fi ;;
+          esac
+
+          gum style --border rounded --padding "0 2" \
+            "$(echo "$INFO" | jq -r '"\(.name)  \(.version) → \(.latest)\n\n\(.description // "")"')"
+
+          ACTION=$(printf '%s\n' "Open release page" "$UPDATE_LABEL" "Back to list" \
+            | gum choose --header "What would you like to do with $PACKAGE?")
+          case "$ACTION" in
+            "Open release page")
+              open "$(gum spin --spinner points --title "Finding the $LATEST release page..." --show-output -- \
+                sh taskfiles/release-url.sh "$PACKAGE" "$LATEST" "$HOMEPAGE")" ;;
+            Update*)
+              gum confirm "Run: $UPDATE_CMD?" || continue
+              task local:run CMD="$UPDATE_CMD" || gum style --foreground 1 "Update failed."
+              gum style --faint "Remember to run database updates (drush updb) and export any config changes." ;;
+            "Back to list") ;;
+            *) exit 0 ;;
+          esac
+        done
 
   deps:origins-dev:
     desc: Clone the Origins modules and check out the development branch
