@@ -1,4 +1,14 @@
 services:
+  dept_search.search_index_visibility_delay:
+    class: Drupal\dept_search\SolrSearchIndexVisibilityDelay
+  dept_search.search_items_indexed_subscriber:
+    class: Drupal\dept_search\EventSubscriber\SearchItemsIndexedSubscriber
+    arguments:
+      - '@entity_type.manager'
+      - '@cache_tags.invalidator'
+      - '@dept_search.search_index_visibility_delay'
+    tags:
+      - { name: event_subscriber }
   dept_search.header_search_cache_tags_subscriber:
     class: Drupal\dept_search\EventSubscriber\HeaderSearchCacheTagsSubscriber
     arguments: ['@current_route_match', '@router.admin_context']

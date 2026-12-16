@@ -36,35 +36,29 @@ class HeaderSearchCacheTagsSubscriber implements EventSubscriberInterface {
       return;
     }
 
-    // Keep autocomplete itself and administration pages fully cache-tagged.
-    // Public pages keep entity-specific tags, but not whole-index tags that
-    // purge unrelated domains when any indexed content changes.
-    if ($this->routeMatch->getRouteName() === 'search_api_autocomplete.autocomplete'
-      || $this->adminContext->isAdminRoute()) {
+    // Early return for admin routes (keep broad Search API list tags).
+    if ($this->adminContext->isAdminRoute()) {
       return;
     }
 
-    $search_views = [
-      'view.news_search.news_search',
-      'view.publications_search.publications_search',
-      'view.consultations_search.consultations_search',
-      'view.news_search.press_release_search',
-      'view.news_search.news_feed',
-      'view.news_search.press_releases_feed',
-      'view.publications_search.amfd_feed',
-      'view.publications_search.pub_feed',
-      'view.consultations_search.consultations_feed',
-      'view.search.site_search',
+    // Early return for certain search routes (keep broad Search API list tags).
+    $unscoped_search_routes = [
+      'search_api_autocomplete.autocomplete',
       'view.default_search.default_search',
       'view.events.events_search',
       'view.protected_areas.protected_area_search',
       'view.foi_eir_disclosure_log.disclosure_log_page',
     ];
 
-    if (in_array($this->routeMatch->getRouteName(), $search_views, TRUE)) {
+    if (in_array(
+      $this->routeMatch->getRouteName(),
+      $unscoped_search_routes,
+      TRUE,
+    )) {
       return;
     }
 
+    // Remove Search API list tags from non-search page responses.
     $response = $event->getResponse();
     if ($response->headers->has('X-Drupal-Cache-Tags')) {
       $cache_tags_header = $response->headers->get('X-Drupal-Cache-Tags');
