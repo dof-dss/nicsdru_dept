@@ -142,11 +142,18 @@ function dept_search_views_pre_view(ViewExecutable $view, $display_id, array &$a
  */
 function dept_search_views_post_render(ViewExecutable $view, &$output, CachePluginBase $cache) {
 
-  if (\Drupal::service('router.admin_context')->isAdminRoute()) {
+  if (!is_array($output)) {
     return;
   }
 
-  if (!is_array($output)) {
+  // Replace search_api_list cache tags with a department-specific version.
+  // Do not replace search_api_list:default_content added by the global header
+  // search. HeaderSearchCacheTagsSubscriber needs to remove that one.
+  if ($view->id() === 'search' && $view->current_display === 'site_search_embed') {
+    return;
+  }
+
+  if (\Drupal::service('router.admin_context')->isAdminRoute()) {
     return;
   }
 
@@ -167,7 +174,6 @@ function dept_search_views_post_render(ViewExecutable $view, &$output, CachePlug
     return;
   }
 
-  // Replace search_api_list cache tags with a department-specific version.
   $tags = $output['#cache']['tags'] ?? [];
 
   /** @var Drupal\dept_core\Entity\Department $active_dept */
