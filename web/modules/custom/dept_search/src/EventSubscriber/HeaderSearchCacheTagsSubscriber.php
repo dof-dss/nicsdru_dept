@@ -26,8 +26,7 @@ class HeaderSearchCacheTagsSubscriber implements EventSubscriberInterface {
   /**
    * Removes broad Search API list tags from non-search page responses.
    *
-   * Search API-based view page responses use custom domain-specific cache tags
-   * and are not affected by this subscriber.
+   * Search API-based listing pages retain their native list cache tags.
    *
    * @param \Symfony\Component\HttpKernel\Event\ResponseEvent $event
    *   The response event object.
@@ -42,6 +41,27 @@ class HeaderSearchCacheTagsSubscriber implements EventSubscriberInterface {
     // purge unrelated domains when any indexed content changes.
     if ($this->routeMatch->getRouteName() === 'search_api_autocomplete.autocomplete'
       || $this->adminContext->isAdminRoute()) {
+      return;
+    }
+
+    $search_views = [
+      'view.news_search.news_search',
+      'view.publications_search.publications_search',
+      'view.consultations_search.consultations_search',
+      'view.news_search.press_release_search',
+      'view.news_search.news_feed',
+      'view.news_search.press_releases_feed',
+      'view.publications_search.amfd_feed',
+      'view.publications_search.pub_feed',
+      'view.consultations_search.consultations_feed',
+      'view.search.site_search',
+      'view.default_search.default_search',
+      'view.events.events_search',
+      'view.protected_areas.protected_area_search',
+      'view.foi_eir_disclosure_log.disclosure_log_page',
+    ];
+
+    if (in_array($this->routeMatch->getRouteName(), $search_views, TRUE)) {
       return;
     }
 
