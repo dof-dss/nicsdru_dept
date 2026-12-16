@@ -88,7 +88,7 @@ class SearchItemsIndexedSubscriber implements EventSubscriberInterface {
   /**
    * Builds scoped search result cache tags for indexed nodes.
    *
-   * @param \Drupal\node\NodeInterface[] $nodes
+   * @param \Drupal\Core\Entity\EntityInterface[] $nodes
    *   The indexed nodes.
    * @param string $index_id
    *   The Search API index ID.
