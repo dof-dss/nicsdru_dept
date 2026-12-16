@@ -424,28 +424,31 @@ tasks:
     silent: true
 
   test:e2e:
-    desc: Choose tags from a checkbox list and run the matching end-to-end tests
+    desc: Choose test sets defined in playwright/tests.yml and run the matching end-to-end tests
     aliases: [e2e]
     dir: playwright
     interactive: true
     silent: true
+    preconditions:
+      - sh: test -f tests.yml
+        msg: playwright/tests.yml not found. Run 'task test:e2e-install' first.
     cmds:
       - |
-        TAGS=$(npx playwright test --list --reporter=json | jq -r '[.. | .tags? // empty | .[]] | unique | .[]')
-        if [ -z "$TAGS" ]; then
-          echo "No tags found."
+        OPTIONS=$(awk -f ../taskfiles/e2e-tests.awk tests.yml)
+        if [ -z "$OPTIONS" ]; then
+          echo "No test sets found in tests.yml."
           exit 0
         fi
-        SELECTED=$(echo "$TAGS" | gum choose --no-limit --header "Select tags (space to toggle, enter to confirm)")
+        SELECTED=$(echo "$OPTIONS" | gum choose --no-limit --label-delimiter "::" \
+          --header "Select tests (x or tab to toggle, a to toggle all, enter to confirm)")
         if [ -z "$SELECTED" ]; then
-          echo "No tags selected."
+          echo "No tests selected."
           exit 0
         fi
-        echo "Selected tags:"
-        echo "$SELECTED" | sed 's/^/  /'
-        gum confirm "Run tests with these tags?" || exit 0
-        GREP=$(echo "$SELECTED" | paste -sd'|' -)
-        npx playwright test --grep "$GREP"
+        gum confirm "Run the selected tests?" || exit 0
+        TAGS=$(echo "$SELECTED" | tr ' ' '\n' | sort -u)
+        GREP="@($(echo "$TAGS" | paste -sd'|' -))\b"
+        npx playwright test --grep "$GREP" {{.CLI_ARGS}}
 
   test:e2e-tags:
     desc: List all tags used in the end-to-end tests (optionally pass a directory, e.g. task test:e2e-tags -- tests/smoke)
