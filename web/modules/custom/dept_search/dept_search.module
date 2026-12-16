@@ -7,12 +7,8 @@
 
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Url;
-use Drupal\dept_search\Cache\BroadSearchCacheTags;
-use Drupal\block\Entity\Block;
 use Drupal\dept_core\Entity\Department;
-use Drupal\facets\FacetInterface;
 use Drupal\facets_summary\Entity\FacetsSummary;
-use Drupal\node\NodeInterface;
 use Drupal\views\Plugin\views\cache\CachePluginBase;
 use Drupal\views\ViewExecutable;
 
@@ -145,7 +141,8 @@ function dept_search_views_pre_view(ViewExecutable $view, $display_id, array &$a
  * Implements hook_views_post_render().
  */
 function dept_search_views_post_render(ViewExecutable $view, &$output, CachePluginBase $cache) {
-  if ($view->id() !== 'search' || $view->current_display !== 'site_search_embed') {
+
+  if (\Drupal::service('router.admin_context')->isAdminRoute()) {
     return;
   }
 
@@ -153,11 +150,36 @@ function dept_search_views_post_render(ViewExecutable $view, &$output, CachePlug
     return;
   }
 
-  // The header search only renders a form. Its cached page shell does not need
-  // to be invalidated when indexed content or autocomplete suggestions change.
-  $output['#cache']['tags'] = BroadSearchCacheTags::removeBroadTags(
-    $output['#cache']['tags'] ?? []
+  $search_views = [
+    'search',
+    'news_search',
+    'publications_search',
+    'consultations_search',
+  ];
+
+  if (in_array($view->id(), $search_views, TRUE) === FALSE) {
+    return;
+  }
+
+  $base_table = $view->storage->get('base_table');
+  if (!is_string($base_table)
+    || !str_starts_with($base_table, 'search_api_index_')) {
+    return;
+  }
+
+  // Replace search_api_list cache tags with a department-specific version.
+  $tags = $output['#cache']['tags'] ?? [];
+
+  /** @var Drupal\dept_core\Entity\Department $active_dept */
+  $active_dept = \Drupal::service('department.manager')->getCurrentDepartment();
+
+  // Extract the index name from 'search_api_index_{index_name}'.
+  $index_name = substr($base_table, strlen('search_api_index_'));
+  $output['#cache']['tags'] = Cache::mergeTags(
+    array_values(array_diff($tags, ['search_api_list:' . $index_name])),
+    ['dept_search_api_list:' . $active_dept->id() . ':' . $index_name]
   );
+
 }
 
 /**
