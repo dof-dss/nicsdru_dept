@@ -36,15 +36,14 @@ class HeaderSearchCacheTagsSubscriber implements EventSubscriberInterface {
       return;
     }
 
-    // Keep autocomplete itself and administration pages fully cache-tagged.
-    // Public pages keep entity-specific tags, but not whole-index tags that
-    // purge unrelated domains when any indexed content changes.
-    if ($this->routeMatch->getRouteName() === 'search_api_autocomplete.autocomplete'
-      || $this->adminContext->isAdminRoute()) {
+    // Early return for admin routes (keep broad Search API list tags).
+    if ($this->adminContext->isAdminRoute()) {
       return;
     }
 
+    // Early return for search routes (keep broad Search API list tags).
     $search_views = [
+      'search_api_autocomplete.autocomplete',
       'view.news_search.news_search',
       'view.publications_search.publications_search',
       'view.consultations_search.consultations_search',
@@ -65,6 +64,7 @@ class HeaderSearchCacheTagsSubscriber implements EventSubscriberInterface {
       return;
     }
 
+    // Remove Search API list tags from non-search page responses.
     $response = $event->getResponse();
     if ($response->headers->has('X-Drupal-Cache-Tags')) {
       $cache_tags_header = $response->headers->get('X-Drupal-Cache-Tags');
