@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "56d11b0db5b2c25a5dae2fcb4161767f",
+    "content-hash": "76a33a9e88e233115f95ae2d3b034562",
     "packages": [
         {
             "name": "asm89/stack-cors",
@@ -2156,7 +2156,8 @@
             "homepage": "https://www.drupal.org/project/chosen",
             "support": {
                 "source": "https://git.drupalcode.org/project/chosen"
-            }
+            },
+            "published-time": "2026-08-05T09:24:16+00:00"
         },
         {
             "name": "drupal/ckeditor5_allowed_html",
@@ -3700,7 +3701,8 @@
             ],
             "support": {
                 "source": "https://git.drupalcode.org/project/domain"
-            }
+            },
+            "published-time": "2026-05-08T09:11:34+00:00"
         },
         {
             "name": "drupal/domain_config",
@@ -3754,7 +3756,8 @@
             ],
             "support": {
                 "source": "https://git.drupalcode.org/project/domain"
-            }
+            },
+            "published-time": "2026-05-08T09:11:34+00:00"
         },
         {
             "name": "drupal/domain_entity",
@@ -19668,7 +19671,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-15T19:58:26+00:00"
+            "time": "2026-11-15T19:58:26+00:00",
+            "published-time": "2026-11-15T19:58:39+00:00"
         },
         {
             "name": "phpstan/phpstan-deprecation-rules",
@@ -22652,7 +22656,6 @@
         "drupal/entity_usage": 20,
         "drupal/masquerade": 10,
         "drupal/media_views_filter": 5,
-        "drupal/revision_manager": 10,
         "drupal/ultimate_cron": 10
     },
     "prefer-stable": true,
@@ -22661,5 +22664,5 @@
         "ext-pdo": "*"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
