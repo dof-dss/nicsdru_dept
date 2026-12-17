@@ -5,6 +5,7 @@
  * Theme hook_preprocess functions.
  */
 
+use Drupal\book\BookInterface;
 use Drupal\Component\Utility\Html;
 use Drupal\Core\Datetime\DrupalDateTime;
 use Drupal\Core\Render\Element;
@@ -52,7 +53,8 @@ function nicsdru_dept_theme_preprocess_page(array &$variables) {
         case "protected_area":
         case "gallery":
           // If page is not in a book, it has a main and aside.
-          if (empty($node->book)) {
+
+          if (!$node instanceof BookInterface || empty($node->getBook())) {
             $variables['main_content_attr']->addClass(LayoutClasses::MAIN_SIDE);
             $variables['sidebar_second_attr']->addClass('ga-aside');
           }
@@ -437,8 +439,8 @@ function nicsdru_dept_theme_preprocess_node(array &$variables) {
     }
   }
 
-  if (!empty($node->book)) {
-    $book = $node->book;
+  if ($node instanceof BookInterface && !empty($node->getBook())) {
+    $book = $node->getBook();
     $pid = $book['pid'];
 
     if ($pid && $pid != -1) {

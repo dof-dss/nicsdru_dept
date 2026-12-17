@@ -19,6 +19,9 @@ unflag_short: 'Enable ToC'
 unflag_long: 'Display the Table of Contents for this content (when appropriate)'
 unflag_message: 'Table of Contents display is now enabled for [node:title] when the page meets the ToC display requirements'
 unflag_denied_text: ''
+flood_control_active: false
+flood_control_limit: 10
+flood_control_window: 3600
 weight: 0
 flag_type: 'entity:node'
 link_type: ajax_link
@@ -29,3 +32,5 @@ flagTypeConfig:
   show_contextual_link: false
   extra_permissions: {  }
 linkTypeConfig: {  }
+is_anon_enabled: false
+cron_batch_size: 0

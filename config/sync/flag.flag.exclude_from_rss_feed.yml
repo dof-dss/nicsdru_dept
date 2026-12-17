@@ -17,6 +17,9 @@ unflag_short: 'Include on RSS feeds'
 unflag_long: 'Uncheck this flag to indicate that this content should be excluded from RSS feeds.'
 unflag_message: 'This content has been flagged to be excluded from RSS feeds'
 unflag_denied_text: ''
+flood_control_active: false
+flood_control_limit: 10
+flood_control_window: 3600
 weight: 0
 flag_type: 'entity:node'
 link_type: ajax_link
@@ -28,3 +31,5 @@ flagTypeConfig:
   extra_permissions:
     owner: owner
 linkTypeConfig: {  }
+is_anon_enabled: false
+cron_batch_size: 0

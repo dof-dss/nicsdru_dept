@@ -27,6 +27,7 @@ dependencies:
     - domain_access
     - domain_entity
     - easychart
+    - entity_revisions_bulk_delete
     - media
     - media_library_favorites
     - node
@@ -55,7 +56,8 @@ permissions:
   - 'add scheduled transitions node ual'
   - 'administer orphaned content'
   - 'allow media favorites'
-  - 'bulk select revisions'
+  - 'bulk delete own media revisions'
+  - 'bulk delete own node revisions'
   - 'create application content on assigned domains'
   - 'create article content on assigned domains'
   - 'create audio media content on assigned domains'
