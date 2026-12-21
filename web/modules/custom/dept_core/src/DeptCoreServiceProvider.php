@@ -25,7 +25,7 @@ class DeptCoreServiceProvider extends ServiceProviderBase {
         ->setClass(DeferredFastlyCacheTagsInvalidator::class)
         ->addArgument(new Reference('database'))
         ->addTag('event_subscriber')
-        ->addTag('needs_destruction');
+        ->addTag('needs_destruction', ['priority' => -100]);
     }
   }
 
