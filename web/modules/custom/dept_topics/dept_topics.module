@@ -180,6 +180,70 @@ function dept_topics_validate_topics(&$form, FormStateInterface $form_state) {
 }
 
 /**
+ * Implements hook_field_widget_complete_bert_form_alter().
+ */
+function dept_topics_field_widget_complete_bert_form_alter(&$field_widget_complete_form, FormStateInterface $form_state, $context) {
+  $items = $context['items'];
+  $entity = $items->getEntity();
+
+  if ($items->getName() !== 'field_topic_content' || !in_array($entity->bundle(), ['topic', 'subtopic'], TRUE)) {
+    return;
+  }
+
+  if (!isset($field_widget_complete_form['widget']['list'])) {
+    return;
+  }
+
+  $list = &$field_widget_complete_form['widget']['list'];
+  $target_ids = [];
+
+  foreach ($list as $delta => $row) {
+    if (is_array($row) && isset($row['entity']['#value'])) {
+      $target_ids[$delta] = (int) $row['entity']['#value'];
+    }
+  }
+
+  if (empty($target_ids)) {
+    return;
+  }
+
+  $book_links = \Drupal::service('book.manager')
+    ->loadBookLinks(array_values($target_ids), FALSE);
+  $book_root_ids = [];
+
+  foreach ($target_ids as $target_id) {
+    if (isset($book_links[$target_id]) && (int) $book_links[$target_id]['bid'] !== $target_id) {
+      $book_root_ids[] = (int) $book_links[$target_id]['bid'];
+    }
+  }
+
+  $book_roots = \Drupal::entityTypeManager()
+    ->getStorage('node')
+    ->loadMultiple(array_unique($book_root_ids));
+
+  foreach ($target_ids as $delta => $target_id) {
+    if (!isset($book_links[$target_id]) || (int) $book_links[$target_id]['bid'] === $target_id) {
+      continue;
+    }
+
+    $book_root_id = (int) $book_links[$target_id]['bid'];
+    $note = isset($book_roots[$book_root_id])
+      ? t('Hidden because it is part of the book "@title"', [
+        '@title' => $book_roots[$book_root_id]->label(),
+      ])
+      : t('Hidden because it is part of a book');
+
+    $list[$delta]['#attributes']['class'][] = 'book-child-topic-reference';
+    $list[$delta][0]['#suffix'] = ($list[$delta][0]['#suffix'] ?? '')
+      . '<span class="book-child-topic-reference__note">'
+      . $note
+      . '</span>';
+  }
+
+  $field_widget_complete_form['#attached']['library'][] = 'dept_topics/topic_admin';
+}
+
+/**
  * Implements hook_theme().
  */
 function dept_topics_theme() {
