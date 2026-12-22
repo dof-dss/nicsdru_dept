@@ -6,8 +6,6 @@ db:
   # when choosing a version. If you specify a version number which is not available,
   # the CLI will return an error.
   type: mariadb:10.11
-  # Downsize the db service (normally XL) to enable app service to be upsized.
-  size: 'L'
   # The disk attribute is the size of the persistent disk (in MB) allocated to the service.
   disk: 10752
   configuration:
