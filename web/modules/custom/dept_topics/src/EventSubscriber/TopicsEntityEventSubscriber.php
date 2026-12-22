@@ -35,7 +35,7 @@ final class TopicsEntityEventSubscriber implements EventSubscriberInterface {
    * Entity insert and update event handler.
    */
   public function onEntityInsertOrUpdate(EntityEvent $event): void {
-    /* @var ContentEntityInterface $entity */
+    /** @var \Drupal\Core\Entity\ContentEntityInterface $entity */
     $entity = $event->getEntity();
 
     if (!$this->isTopic($entity)) {
@@ -45,6 +45,7 @@ final class TopicsEntityEventSubscriber implements EventSubscriberInterface {
     // Save child order to all Topic revisions (only if the order has changed).
     $ordered_nids = array_column($entity->get('field_topic_content')->getValue(), 'target_id');
     $this->topicManager->reorderChildren($entity, $ordered_nids);
+    $this->topicManager->reconcileTopicListings([(int) $entity->id()]);
 
     // Resolves an issue that prevented the 'Topics' field from including a
     // newly created topic when adding child content via the moderation sidebar.
@@ -63,7 +64,7 @@ final class TopicsEntityEventSubscriber implements EventSubscriberInterface {
    * Entity update event handler.
    */
   public function onEntityUpdate(EntityEvent $event): void {
-    /* @var ContentEntityInterface $entity */
+    /** @var \Drupal\Core\Entity\ContentEntityInterface $entity */
     $entity = $event->getEntity();
 
     if (!$this->isTopic($entity) || !$entity->isDefaultRevision()) {
@@ -75,8 +76,10 @@ final class TopicsEntityEventSubscriber implements EventSubscriberInterface {
     }
 
     $original = $entity->original ?? NULL;
-    // Clear cache for all topic child contents if the thin banner has changed and the entity is published.
-    $banner_changed = !$original || $original->get('field_banner_image_thin')->target_id !== $entity->get('field_banner_image_thin')->target_id;
+    // Clear child caches if the published thin banner has changed.
+    $banner_changed = !$original
+      || $original->get('field_banner_image_thin')->target_id
+      !== $entity->get('field_banner_image_thin')->target_id;
 
     if ($banner_changed || !$original->isPublished()) {
       $this->invalidateChildCaches($entity);
@@ -85,7 +88,6 @@ final class TopicsEntityEventSubscriber implements EventSubscriberInterface {
 
   /**
    * Scheduled transition update event handler.
-   *
    */
   public function onScheduledTransitionUpdate(EntityEvent $event): void {
     $transition = $event->getEntity();
@@ -116,7 +118,7 @@ final class TopicsEntityEventSubscriber implements EventSubscriberInterface {
    * Entity delete event handler.
    */
   public function onEntityDelete(EntityEvent $event): void {
-    /* @var ContentEntityInterface $entity */
+    /** @var \Drupal\Core\Entity\ContentEntityInterface $entity */
     $entity = $event->getEntity();
 
     if (!$this->isTopic($entity)) {

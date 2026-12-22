@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\dept_topics\EventSubscriber;
 
 use Drupal\content_moderation\ModerationInformationInterface;
-use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Messenger\MessengerInterface;
 use Drupal\dept_topics\TopicManager;
@@ -33,7 +32,7 @@ final class TopicsChildEntityEventSubscriber implements EventSubscriberInterface
    * Entity insert event handler.
    */
   public function onEntityInsert(EntityEvent $event): void {
-    /* @var ContentEntityInterface $entity */
+    /** @var \Drupal\Core\Entity\ContentEntityInterface $entity */
     $entity = $event->getEntity();
 
     if (!$this->topicManager->isValidTopicChild($entity)) {
@@ -43,12 +42,12 @@ final class TopicsChildEntityEventSubscriber implements EventSubscriberInterface
     if ($entity->get('moderation_state')->getString() !== 'archived') {
       $topics = $entity->get('field_site_topics')->referencedEntities();
       foreach ($topics as $topic) {
-        $this->topicManager->addChild($entity, $topic);
-
         if (!$topic->isPublished()) {
           $this->messenger->addWarning(UiMessages::assignedToUnpublishedTopic($topic->label()));
         }
       }
+
+      $this->topicManager->processChild($entity);
     }
   }
 
@@ -114,12 +113,7 @@ final class TopicsChildEntityEventSubscriber implements EventSubscriberInterface
       return;
     }
 
-    // Remove deleted child from topic references.
-    $topics = $entity->get('field_site_topics')->referencedEntities();
-
-    foreach ($topics as $topic) {
-      $this->topicManager->removeChild($entity, $topic);
-    }
+    $this->topicManager->archiveChild($entity);
   }
 
   /**

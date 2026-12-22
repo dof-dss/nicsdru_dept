@@ -27,19 +27,18 @@ final class TopicManager {
    *   The Entity Type Manager service.
    * @param \Drupal\Core\Database\Connection $connection
    *   The database connection.
-   * @param \Drupal\Core\Entity\EntityFieldManager $entityFieldManager
+   * @param \Drupal\Core\Entity\EntityFieldManagerInterface $entityFieldManager
    *   The Entity Field Manager service.
    * @param \Drupal\Core\Entity\EntityDisplayRepository $entityDisplayRepository
    *   The Entity Display Repository service.
    * @param \Drupal\book\BookManagerInterface $bookManager
    *   The Book manager service.
    * @param \Drupal\content_moderation\ModerationInformationInterface $moderationInformation
-   *   The Book manager service.
+   *   The moderation information service.
    * @param \Drupal\Core\Cache\CacheBackendInterface $cache
-   *   The Book manager service.
+   *   The cache backend.
    * @param array $targetBundles
    *   Array of target bundles.
-   *
    */
   public function __construct(
     protected EntityTypeManagerInterface $entityTypeManager,
@@ -57,7 +56,6 @@ final class TopicManager {
    *
    * @param \Drupal\node\NodeInterface|int $child_node
    *   Node or Node ID to return the parents for.
-   *
    * @param array $parents
    *   Array of existing parent nodes.
    * @param int $depth
@@ -116,7 +114,7 @@ final class TopicManager {
   }
 
   /**
-   * Return true or false if the provided type is enabled as a topic child content option.
+   * Checks whether a type is enabled as a topic child content option.
    *
    * @param mixed $type
    *   A node entity or bundle name.
@@ -158,8 +156,13 @@ final class TopicManager {
     $subtopic_nids = $this->collectChildContentIds($parent_nids);
     $dept_topics = $node_storage->loadMultiple($parent_nids + $subtopic_nids);
 
-    // This cache will be cleared by TopicsEntityEventSubscriber when a topic is added, updated or deleted.
-    $this->cache->set('dept_topics_' . $department_id, $dept_topics, Cache::PERMANENT, [$department_id . '_topics']);
+    // Cleared by TopicsEntityEventSubscriber when a topic is changed.
+    $this->cache->set(
+      'dept_topics_' . $department_id,
+      $dept_topics,
+      Cache::PERMANENT,
+      [$department_id . '_topics'],
+    );
 
     return $dept_topics;
   }
@@ -242,6 +245,7 @@ final class TopicManager {
    *
    * @param string|ContentEntityInterface $type
    *   A node type ID or content entity.
+   *
    * @return int
    *   The maximum amount.
    */
@@ -271,32 +275,210 @@ final class TopicManager {
       return;
     }
 
-    // Fetch the chosen site topics for this child revision. This is the
-    // desired state: the child should end up referenced only by these
-    // topics, regardless of what it was referenced by in the past.
     $topic_nids = array_column($child->get('field_site_topics')->getValue(), 'target_id');
+    $original = $child->original ?? NULL;
 
-    $existing_nids = $this->fetchTopicsReferencingChild($child);
-
-    // Compare the child's selected topics to our list of topic_content nids.
-    $topics_added_ids = array_unique(array_diff($topic_nids, $existing_nids));
-    $topics_removed_ids = array_unique(array_diff($existing_nids, $topic_nids));
-
-    foreach ($topics_added_ids as $topic_id) {
-      $topic = $this->entityTypeManager->getStorage('node')->load($topic_id);
-
-      if (!empty($topic)) {
-        $this->addChild($child, $topic);
-      }
+    if ($original instanceof ContentEntityInterface) {
+      $topic_nids = array_merge(
+        $topic_nids,
+        array_column($original->get('field_site_topics')->getValue(), 'target_id'),
+      );
     }
 
-    foreach ($topics_removed_ids as $topic_id) {
-      $topic = $this->entityTypeManager->getStorage('node')->load($topic_id);
+    $topic_nids = array_merge($topic_nids, $this->fetchTopicsReferencingChild($child));
+    $this->reconcileTopicListings($topic_nids);
+  }
 
-      if (!empty($topic)) {
-        $this->removeChild($child, $topic);
-      }
+  /**
+   * Returns the node which represents content in a topic listing.
+   *
+   * Book pages are represented by the top-level page of their book.
+   */
+  public function getTopicListingNodeId(int $nid): int {
+    $book_link = $this->bookManager->loadBookLink($nid, FALSE);
+    return (int) ($book_link['bid'] ?? $nid);
+  }
+
+  /**
+   * Rebuilds topic content references from their tagged content.
+   *
+   * Existing valid entries retain their order and newly required entries are
+   * appended. Pages in a book are represented by the book's top-level page.
+   *
+   * @param array $topic_nids
+   *   Topic or subtopic node IDs to reconcile.
+   */
+  public function reconcileTopicListings(array $topic_nids): void {
+    $topic_nids = array_values(array_unique(array_filter(
+      array_map('intval', $topic_nids),
+    )));
+    if (empty($topic_nids)) {
+      return;
     }
+
+    $node_storage = $this->entityTypeManager->getStorage('node');
+
+    foreach ($node_storage->loadMultiple($topic_nids) as $topic) {
+      if (
+        !$topic instanceof NodeInterface
+        || !in_array($topic->bundle(), ['topic', 'subtopic'], TRUE)
+      ) {
+        continue;
+      }
+
+      $transaction = $this->connection->startTransaction();
+      try {
+        $this->lockTopic($topic);
+
+        $desired_nids = $this->getDesiredTopicListingNodeIds((int) $topic->id());
+        $current_nids = array_map(
+          'intval',
+          $this->connection->select('node__field_topic_content', 'content')
+            ->fields('content', ['field_topic_content_target_id'])
+            ->condition('entity_id', $topic->id())
+            ->orderBy('delta')
+            ->execute()
+            ->fetchCol(),
+        );
+
+        $ordered_nids = array_values(array_intersect($current_nids, $desired_nids));
+        foreach ($desired_nids as $desired_nid) {
+          if (!in_array($desired_nid, $ordered_nids, TRUE)) {
+            $ordered_nids[] = $desired_nid;
+          }
+        }
+
+        $this->reorderChildren($topic, $ordered_nids);
+      }
+      catch (\Exception $e) {
+        $transaction->rollBack();
+        throw $e;
+      }
+
+      unset($transaction);
+    }
+  }
+
+  /**
+   * Reconciles topics affected by a change to a book outline.
+   *
+   * @param int $nid
+   *   The page whose position in the outline changed.
+   * @param int[] $previous_book_nids
+   *   Node IDs which belonged to its book before the change.
+   */
+  public function reconcileBookOutlineChange(int $nid, array $previous_book_nids = []): void {
+    $affected_nids = array_merge([$nid], $previous_book_nids);
+    $book_link = $this->bookManager->loadBookLink($nid, FALSE);
+
+    if (!empty($book_link['bid'])) {
+      $affected_nids = array_merge(
+        $affected_nids,
+        $this->getBookMemberIds((int) $book_link['bid']),
+      );
+    }
+
+    $affected_nids = array_values(array_unique(array_filter(
+      array_map('intval', $affected_nids),
+    )));
+    if (empty($affected_nids)) {
+      return;
+    }
+
+    $topic_nids = $this->connection->select('node__field_site_topics', 'topics')
+      ->fields('topics', ['field_site_topics_target_id'])
+      ->condition('entity_id', $affected_nids, 'IN')
+      ->condition('deleted', 0)
+      ->distinct()
+      ->execute()
+      ->fetchCol();
+
+    $referencing_topic_nids = $this->connection->select('node__field_topic_content', 'content')
+      ->fields('content', ['entity_id'])
+      ->condition('field_topic_content_target_id', $affected_nids, 'IN')
+      ->condition('deleted', 0)
+      ->distinct()
+      ->execute()
+      ->fetchCol();
+
+    $this->reconcileTopicListings(array_merge($topic_nids, $referencing_topic_nids));
+  }
+
+  /**
+   * Returns all node IDs in a book.
+   *
+   * @param int $bid
+   *   The top-level book page node ID.
+   *
+   * @return int[]
+   *   Node IDs in the book.
+   */
+  public function getBookMemberIds(int $bid): array {
+    return array_map(
+      'intval',
+      $this->connection->select('book', 'book')
+        ->fields('book', ['nid'])
+        ->condition('bid', $bid)
+        ->execute()
+        ->fetchCol(),
+    );
+  }
+
+  /**
+   * Calculates the canonical content entries for a topic.
+   *
+   * @return int[]
+   *   Unique node IDs ordered by their source node IDs.
+   */
+  protected function getDesiredTopicListingNodeIds(int $topic_nid): array {
+    $query = $this->connection->select('node__field_site_topics', 'topics');
+    $query->join(
+      'node_field_data',
+      'node',
+      'node.nid = topics.entity_id'
+      . ' AND node.vid = topics.revision_id',
+    );
+    $query->leftJoin(
+      'content_moderation_state_field_data',
+      'moderation',
+      'moderation.content_entity_type_id = :entity_type'
+      . ' AND moderation.content_entity_id = node.nid'
+      . ' AND moderation.content_entity_revision_id = node.vid'
+      . ' AND moderation.langcode = node.langcode',
+      [':entity_type' => 'node'],
+    );
+    $query->addField('topics', 'entity_id', 'nid');
+    $query->condition('topics.field_site_topics_target_id', $topic_nid);
+    $query->condition('topics.deleted', 0);
+    $query->condition(
+      'node.type',
+      array_keys($this->getTopicChildNodeTypes()),
+      'IN',
+    );
+
+    $active = $query->orConditionGroup()
+      ->isNull('moderation.moderation_state')
+      ->condition('moderation.moderation_state', 'archived', '<>');
+    $query->condition($active);
+    $query->orderBy('topics.entity_id');
+
+    $source_nids = array_values(array_unique(array_map(
+      'intval',
+      $query->execute()->fetchCol(),
+    )));
+    if (empty($source_nids)) {
+      return [];
+    }
+
+    $book_links = $this->bookManager->loadBookLinks($source_nids, FALSE);
+    $desired_nids = [];
+
+    foreach ($source_nids as $source_nid) {
+      $listing_nid = (int) ($book_links[$source_nid]['bid'] ?? $source_nid);
+      $desired_nids[$listing_nid] = $listing_nid;
+    }
+
+    return array_values($desired_nids);
   }
 
   /**
@@ -403,7 +585,7 @@ final class TopicManager {
       ->execute()
       ->fetchCol();
 
-    // Create a list of all topic nids (active and revisions) for this child from the results of both the topic_contents tables.
+    // Include topic references from active and revision field tables.
     return array_unique(array_merge($existing_topics, $existing_topics_revisions));
   }
 
@@ -419,11 +601,17 @@ final class TopicManager {
    */
   public function archiveChild(ContentEntityInterface $child) {
     $selected_nids = array_column($child->get('field_site_topics')->getValue(), 'target_id');
-    $topic_nids = array_unique(array_merge($selected_nids, $this->fetchTopicsReferencingChild($child)));
+    $original = $child->original ?? NULL;
 
-    foreach ($this->entityTypeManager->getStorage('node')->loadMultiple($topic_nids) as $topic) {
-      $this->removeChild($child, $topic);
+    if ($original instanceof ContentEntityInterface) {
+      $selected_nids = array_merge(
+        $selected_nids,
+        array_column($original->get('field_site_topics')->getValue(), 'target_id'),
+      );
     }
+
+    $topic_nids = array_merge($selected_nids, $this->fetchTopicsReferencingChild($child));
+    $this->reconcileTopicListings($topic_nids);
   }
 
   /**
@@ -535,8 +723,7 @@ final class TopicManager {
   }
 
   /**
-   * Determines if a given topic has child nodes that are
-   * in 'published', 'draft' or 'needs review' states.
+   * Determines if a topic has children in an active moderation state.
    *
    * @param \Drupal\node\NodeInterface|\Drupal\Core\Entity\ContentEntityInterface $topic
    *   The topic node to check for active children.
@@ -561,7 +748,7 @@ final class TopicManager {
   }
 
   /**
-   * Returns the number of nodes referencing a topic, excluding topic child types.
+   * Counts references to a topic, excluding topic child types.
    *
    * Archived nodes are not counted. A node without a moderation state has
    * never been through the workflow, so cannot have been archived.
@@ -634,8 +821,7 @@ final class TopicManager {
   }
 
   /**
-   *
-   * Clear the cache for given child and topic nodes.
+   * Clears the cache for given child and topic nodes.
    *
    * @param \Drupal\Core\Entity\ContentEntityInterface|null $child
    *   The child node to clear cache, or NULL if the change isn't specific
@@ -650,7 +836,7 @@ final class TopicManager {
       $tags[] = 'node:' . $child->id();
     }
 
-    // We need to reset the cache for new child content to display on cached topics.
+    // Reset the cache for new child content to display on cached topics.
     // It is not enough to just invalidate the topic node tag.
     $this->entityTypeManager->getStorage('node')->resetCache([$topic->id()]);
     Cache::invalidateTags($tags);
