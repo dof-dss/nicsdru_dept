@@ -550,6 +550,31 @@ function nicsdru_dept_theme_preprocess_field(&$variables) {
   $field_name = $variables['element']['#field_name'] ?? '';
   $element_bundle = $variables['element']['#bundle'] ?? '';
   $field_type = $variables['element']['#field_type'] ?? '';
+  $view_mode = $variables['element']['#third_party_settings']['layout_builder']['view_mode']
+    ?? $variables['element']['#view_mode']
+    ?? '';
+
+  // Only show top-level book pages in topic/subtopic content listings.
+  if (
+    $field_name === 'field_topic_content'
+    && in_array($element_bundle, ['topic', 'subtopic'], TRUE)
+    && $view_mode === 'full'
+  ) {
+    $target_ids = [];
+    foreach ($variables['element']['#items'] as $delta => $field_item) {
+      if (!empty($field_item->target_id)) {
+        $target_ids[$delta] = (int) $field_item->target_id;
+      }
+    }
+
+    $book_links = \Drupal::service('book.manager')->loadBookLinks(array_values($target_ids), FALSE);
+
+    foreach ($target_ids as $delta => $target_id) {
+      if (isset($book_links[$target_id]) && (int) $book_links[$target_id]['bid'] !== $target_id) {
+        unset($variables['items'][$delta]);
+      }
+    }
+  }
 
   if ($field_name === 'field_link' && $element_bundle === 'application') {
     foreach ($variables['items'] as $key => $item) {
