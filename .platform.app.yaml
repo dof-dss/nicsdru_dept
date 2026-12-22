@@ -6,6 +6,10 @@
 # The name of this app. Must be unique within a project.
 name: 'dept'
 
+# Override the default size of the app (normally XL). Note we have to
+# downsize another service like the DB to stay within overall size limits.
+size: '2XL'
+
 # The runtime the application uses.
 type: 'php:8.3'
 
