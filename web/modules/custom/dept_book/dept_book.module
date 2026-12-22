@@ -265,29 +265,65 @@ function dept_book_form_alter(&$form, FormStateInterface $form_state, $form_id) 
     }
   }
 
-  // Interject in the book outline form. Purge cache items
-  // from affected book ids and associated node id cache entries.
+  // Capture the existing book membership before an outline change. This lets
+  // the submit callback recalculate topic listings using both the old and new
+  // book structures after Drupal has saved the change.
   if (preg_match('/book_(outline|remove)/', $form_id)) {
     if (!str_contains($form_id, 'ajax')) {
-      $form['#submit'][] = 'dept_book_structure_change_cache_clear';
+      $node = dept_book_get_form_node($form_state);
+      if (!$node instanceof NodeInterface) {
+        $route_node = \Drupal::routeMatch()->getParameter('node');
+        $node = $route_node instanceof NodeInterface ? $route_node : NULL;
+      }
+
+      if ($node instanceof NodeInterface) {
+        $book_link = \Drupal::service('book.manager')->loadBookLink((int) $node->id(), FALSE);
+        $previous_book_nids = !empty($book_link['bid'])
+          ? \Drupal::service('topic.manager')->getBookMemberIds((int) $book_link['bid'])
+          : [(int) $node->id()];
+
+        $form_state->set('dept_book_outline_nid', (int) $node->id());
+        $form_state->set('dept_book_previous_bid', (int) ($book_link['bid'] ?? 0));
+        $form_state->set('dept_book_previous_nids', $previous_book_nids);
+      }
+
+      // Run after the Book module's submit handler has updated the outline.
+      if (isset($form['actions']['submit']['#submit'])) {
+        $form['actions']['submit']['#submit'][] = 'dept_book_structure_change_cache_clear';
+      }
+      else {
+        $form['#submit'][] = 'dept_book_structure_change_cache_clear';
+      }
     }
   }
 }
 
 /**
- * Form submit callback used to purge cache items
- * for books and the node being affected.
+ * Clears affected book caches and recalculates related topic listings.
  */
 function dept_book_structure_change_cache_clear(&$form, FormStateInterface $form_state) {
-  $book = $form_state->get('book') ?? [];
-  $cache_tags = [];
-
-  if (!empty($book['book'])) {
-    $cache_tags[] = 'bid:' . $book['book']['bid'];
-    $cache_tags[] = 'node:' . $book['book']['nid'];
+  $nid = (int) $form_state->get('dept_book_outline_nid');
+  if (!$nid) {
+    return;
   }
 
-  Cache::invalidateTags($cache_tags);
+  $previous_bid = (int) $form_state->get('dept_book_previous_bid');
+  $previous_nids = $form_state->get('dept_book_previous_nids') ?? [];
+  $book_link = \Drupal::service('book.manager')->loadBookLink($nid, FALSE);
+  $cache_tags = [];
+
+  if ($previous_bid) {
+    $cache_tags[] = 'bid:' . $previous_bid;
+  }
+  if (!empty($book_link['bid'])) {
+    $cache_tags[] = 'bid:' . $book_link['bid'];
+  }
+  $cache_tags[] = 'node:' . $nid;
+
+  Cache::invalidateTags(array_values(array_unique($cache_tags)));
+
+  // Refresh listings for topics associated with the old or new book members.
+  \Drupal::service('topic.manager')->reconcileBookOutlineChange($nid, $previous_nids);
 }
 
 /**
