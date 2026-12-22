@@ -265,8 +265,9 @@ function dept_book_form_alter(&$form, FormStateInterface $form_state, $form_id) 
     }
   }
 
-  // Interject in the book outline form. Purge cache items
-  // from affected book ids and associated node id cache entries.
+  // Capture the existing book membership before an outline change. This lets
+  // the submit callback recalculate topic listings using both the old and new
+  // book structures after Drupal has saved the change.
   if (preg_match('/book_(outline|remove)/', $form_id)) {
     if (!str_contains($form_id, 'ajax')) {
       $node = dept_book_get_form_node($form_state);
@@ -286,6 +287,7 @@ function dept_book_form_alter(&$form, FormStateInterface $form_state, $form_id) 
         $form_state->set('dept_book_previous_nids', $previous_book_nids);
       }
 
+      // Run after the Book module's submit handler has updated the outline.
       if (isset($form['actions']['submit']['#submit'])) {
         $form['actions']['submit']['#submit'][] = 'dept_book_structure_change_cache_clear';
       }
@@ -297,8 +299,7 @@ function dept_book_form_alter(&$form, FormStateInterface $form_state, $form_id) 
 }
 
 /**
- * Form submit callback used to purge cache items
- * for books and the node being affected.
+ * Clears affected book caches and recalculates related topic listings.
  */
 function dept_book_structure_change_cache_clear(&$form, FormStateInterface $form_state) {
   $nid = (int) $form_state->get('dept_book_outline_nid');
@@ -320,6 +321,8 @@ function dept_book_structure_change_cache_clear(&$form, FormStateInterface $form
   $cache_tags[] = 'node:' . $nid;
 
   Cache::invalidateTags(array_values(array_unique($cache_tags)));
+
+  // Refresh listings for topics associated with the old or new book members.
   \Drupal::service('topic.manager')->reconcileBookOutlineChange($nid, $previous_nids);
 }
 
