@@ -55,6 +55,46 @@ function dept_topics_preprocess_facets_item_list__links__consultation_topic(&$va
 }
 
 /**
+ * Implements hook_preprocess_field().
+ */
+function dept_topics_preprocess_field(&$variables) {
+  if (empty($variables['element'])) {
+    return;
+  }
+
+  $field_name = $variables['element']['#field_name'] ?? '';
+  $element_bundle = $variables['element']['#bundle'] ?? '';
+  $view_mode = $variables['element']['#third_party_settings']['layout_builder']['view_mode']
+    ?? $variables['element']['#view_mode']
+    ?? '';
+
+  // Only show top-level book pages in topic and subtopic content listings.
+  if (
+    $field_name !== 'field_topic_content'
+    || !in_array($element_bundle, ['topic', 'subtopic'], TRUE)
+    || $view_mode !== 'full'
+  ) {
+    return;
+  }
+
+  $target_ids = [];
+  foreach ($variables['element']['#items'] as $delta => $field_item) {
+    if (!empty($field_item->target_id)) {
+      $target_ids[$delta] = (int) $field_item->target_id;
+    }
+  }
+
+  $book_links = \Drupal::service('book.manager')
+    ->loadBookLinks(array_values($target_ids), FALSE);
+
+  foreach ($target_ids as $delta => $target_id) {
+    if (isset($book_links[$target_id]) && (int) $book_links[$target_id]['bid'] !== $target_id) {
+      unset($variables['items'][$delta]);
+    }
+  }
+}
+
+/**
  * Take a flat topics hierarchy and show/hide the required
  * topic facet link items based on the active facets.
  */
