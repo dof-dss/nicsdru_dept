@@ -1,0 +1,17 @@
+uuid: 829ad831-2e42-43d9-9baa-e93dba468942
+langcode: en
+status: true
+dependencies:
+  module:
+    - flag
+title: 'Default cron handler'
+id: flag_cron
+weight: 0
+module: flag
+callback: 'flag#cron'
+scheduler:
+  id: simple
+launcher:
+  id: serial
+logger:
+  id: database

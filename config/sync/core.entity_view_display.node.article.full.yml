@@ -39,12 +39,17 @@ content:
     third_party_settings: {  }
     weight: 2
     region: content
+  book_navigation:
+    settings: {  }
+    third_party_settings: {  }
+    weight: 3
+    region: content
   field_metatags:
     type: metatag_empty_formatter
     label: above
     settings: {  }
     third_party_settings: {  }
-    weight: 3
+    weight: 4
     region: content
   field_site_topics:
     type: dept_topics_topic_tags
@@ -75,6 +80,7 @@ content:
     weight: 1
     region: content
 hidden:
+  book_navigation_without_tree: true
   content_moderation_control: true
   entitygroupfield: true
   field_domain_access: true

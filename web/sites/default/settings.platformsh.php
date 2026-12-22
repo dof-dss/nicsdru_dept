@@ -189,4 +189,10 @@ if ($platformsh->onProduction() === FALSE) {
   $config['user.flood']['ip_window'] = 1;
   $config['user.flood']['user_limit'] = 100000;
   $config['user.flood']['user_window'] = 1;
+
+  // @codingStandardsIgnoreFile
+  $local_services_config = $app_root . '/sites/edge.development.services.yml';
+  if (file_exists($local_services_config)) {
+    $settings['container_yamls'][] = $local_services_config;
+  }
 }
