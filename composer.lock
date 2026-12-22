@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "76a33a9e88e233115f95ae2d3b034562",
+    "content-hash": "32cf7bd70196fbe77e88ad16050735c0",
     "packages": [
         {
             "name": "asm89/stack-cors",
@@ -1293,7 +1293,7 @@
         },
         {
             "name": "dof-dss/nicsdru_origins_modules",
-            "version": "11.x-dev",
+            "version": "11.1.3",
             "source": {
                 "type": "git",
                 "url": "git@github.com:dof-dss/nicsdru_origins_modules.git",
@@ -1322,7 +1322,7 @@
         },
         {
             "name": "dof-dss/nicsdru_origins_theme",
-            "version": "11.x-dev",
+            "version": "11.1.4",
             "source": {
                 "type": "git",
                 "url": "https://github.com/dof-dss/nicsdru_origins_theme.git",
@@ -1357,9 +1357,10 @@
                 "theme"
             ],
             "support": {
-                "source": "https://github.com/dof-dss/nicsdru_origins_theme/tree/11.x"
+                "source": "https://github.com/dof-dss/nicsdru_origins_theme/tree/11.1.4"
             },
-            "time": "2026-12-08T21:12:31+00:00"
+            "time": "2026-12-08T21:12:31+00:00",
+            "published-time": "2026-12-08T21:14:15+00:00"
         },
         {
             "name": "drupal/a11y_form_helpers",
@@ -22649,8 +22650,6 @@
     "aliases": [],
     "minimum-stability": "dev",
     "stability-flags": {
-        "dof-dss/nicsdru_origins_modules": 20,
-        "dof-dss/nicsdru_origins_theme": 20,
         "drupal/block_field": 5,
         "drupal/ckeditor5_allowed_html": 20,
         "drupal/config_readonly": 10,
@@ -22669,5 +22668,5 @@
         "ext-pdo": "*"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.11.0"
 }
