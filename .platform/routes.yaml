@@ -61,6 +61,14 @@
   cache:
     enabled: false
 #---------------------------------
+"https://main-bvxea6i-dnvkwx4xjhiza.uk-1.platformsh.site/":
+  type: redirect
+  to: "https://www.northernireland.gov.uk/"
+
+"https://www.main-bvxea6i-dnvkwx4xjhiza.uk-1.platformsh.site/":
+  type: redirect
+  to: "https://www.northernireland.gov.uk/"
+#---------------------------------
 "https://www.{all}/":
   type: upstream
   upstream: "dept:http"
