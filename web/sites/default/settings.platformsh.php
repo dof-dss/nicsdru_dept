@@ -184,7 +184,7 @@ foreach ($platformsh->variables() as $name => $value) {
 }
 
 
-if ($platformsh->onProduction() === FALSE) {
+if (getenv('PLATFORM_ENVIRONMENT_TYPE') !== 'production') {
   $config['user.flood']['ip_limit'] = 100000;
   $config['user.flood']['ip_window'] = 1;
   $config['user.flood']['user_limit'] = 100000;
